@@ -66,6 +66,26 @@
   #jumpscare{position:fixed;inset:0;background:#000;z-index:90;display:none;align-items:center;justify-content:center;font-size:clamp(120px,30vw,320px)}
   #vignette{position:fixed;inset:0;pointer-events:none;z-index:5;background:radial-gradient(ellipse at center,transparent 52%,rgba(0,0,0,.75) 100%)}
   #flashRed{position:fixed;inset:0;pointer-events:none;z-index:6;background:radial-gradient(ellipse at center,transparent 40%,rgba(185,28,28,.55) 100%);opacity:0;transition:opacity .15s}
+  /* ---------- 시네마틱 인트로 ---------- */
+  .letterbox{position:fixed;left:0;right:0;height:0;background:#000;z-index:40;transition:height 1.4s cubic-bezier(.6,0,.3,1);pointer-events:none}
+  #letterTop{top:0}#letterBottom{bottom:0}
+  .letterbox.on{height:11vh}
+  #grain{position:fixed;inset:-60px;pointer-events:none;z-index:41;opacity:0;transition:opacity 1s;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    animation:grainShift .45s steps(4) infinite}
+  #grain.on{opacity:.10}
+  @keyframes grainShift{0%{transform:translate(0,0)}25%{transform:translate(-22px,14px)}50%{transform:translate(16px,-20px)}75%{transform:translate(-10px,-12px)}100%{transform:translate(0,0)}}
+  #subtitle{position:fixed;left:50%;bottom:13vh;transform:translateX(-50%);z-index:42;color:#f3f4f6;font-size:clamp(16px,2.6vw,24px);font-weight:600;letter-spacing:.04em;text-align:center;text-shadow:0 2px 14px #000,0 0 4px #000;opacity:0;transition:opacity .7s;pointer-events:none;max-width:88vw;line-height:1.5}
+  #subtitle.on{opacity:1}
+  #subtitle .red{color:#f87171}
+  #skipHint{position:fixed;right:16px;bottom:12.5vh;z-index:42;color:#9ca3af;font-size:12px;background:rgba(0,0,0,.55);border:1px solid #374151;border-radius:999px;padding:6px 12px;opacity:0;transition:opacity .8s;pointer-events:none}
+  #skipHint.on{opacity:1}
+  #fadeBlack{position:fixed;inset:0;background:#000;z-index:45;opacity:0;pointer-events:none;transition:opacity .4s}
+  #fadeBlack.on{opacity:1}
+  #sanityPill{margin-top:8px}
+  #sanityPill .lbl{font-size:11px;color:#fca5a5;letter-spacing:.08em}
+  #sanityWrap{height:8px;background:#1f2937;border-radius:5px;overflow:hidden;margin-top:3px;border:1px solid #374151}
+  #sanityBar{height:100%;width:100%;background:linear-gradient(90deg,#7f1d1d,#ef4444,#fbbf24);transition:width .25s}
   @media (max-width:700px){
     #chatPanel{width:calc(100vw - 24px);bottom:110px}
     #chatLog{height:110px}
@@ -128,6 +148,10 @@
     <h4>📋 퀘스트</h4>
     <ul id="questList" style="margin:0;padding-left:16px"></ul>
     <div id="objLine" style="font-size:12px;color:#fde68a;margin-top:6px"></div>
+    <div id="sanityPill" class="hidden">
+      <div class="lbl">🧠 정신력</div>
+      <div id="sanityWrap"><div id="sanityBar"></div></div>
+    </div>
   </div>
   <div id="crosshair"></div>
   <div id="interact" class="hidden">E</div>
@@ -160,6 +184,12 @@
 
 <div id="toast" class="hidden"></div>
 <div id="jumpscare">👻</div>
+<div id="letterTop" class="letterbox"></div>
+<div id="letterBottom" class="letterbox"></div>
+<div id="grain"></div>
+<div id="subtitle"></div>
+<div id="skipHint">아무 키나 눌러 스킵 ⏭</div>
+<div id="fadeBlack"></div>
 
 <script type="importmap">
 {"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
@@ -499,6 +529,23 @@ let singleDiff=1;
 let botState=null;
 let scoreBoard=[]; // {name,score}
 let startedAt=0;
+// 악몽 난이도 전용: 추적 AI "그녀"
+let nightmareAI=null;      // {group, body, head, armL, armR, legL, legR, spr, state, ...}
+let nightmareActive=false;
+let nightmareCaught=false;
+let sanity=100;
+let camShake=0;
+let nightmareTimers={};
+let lastKnownPos=null;
+let lastKnownTime=0;
+let playerSpeedNow=0;
+let playerStillTime=0;
+let playerMoving=false;
+let ghostEventsDone=new Set();
+let nightmarePhase=0;
+let nightmareSpawned=false;
+const NIGHTMARE_SPAWNS=[{x:-12,z:-11},{x:12,z:-11},{x:-12,z:11},{x:12,z:11},{x:0,z:-12}];
+let nightmareSpawnIdx=0;
 
 // ---------- 네트워크 ----------
 function wsUrl(){
@@ -593,12 +640,23 @@ function startSingle(){
   mode='single'; myId='single'; isAdmin=true; roomCode='SOLO';
   botState={fuses:0,powerOn:false,keycard:false,step:0,quests:{}};
   singleDiff=parseInt($('diffSelect').value,10)||0;
+  nightmareActive = (singleDiff===3);
+  nightmareCaught=false; sanity=100; camShake=0; lastKnownPos=null; lastKnownTime=0;
+  playerSpeedNow=0; playerStillTime=0; playerMoving=false;
+  ghostEventsDone=new Set(); nightmarePhase=0; nightmareSpawned=false; nightmareSpawnIdx=0;
+  nightmareTimers={};
+  if(nightmareAI){ scene.remove(nightmareAI.group); nightmareAI=null; }
   ensureAudio();
   enterGame();
   toast('🧍 싱글플레이 시작! 퀘스트를 깨고 탈출해!');
   addChat('sys','싱글 모드: E 키로 상호작용 지점에서 퀘스트를 완료해.');
+  if(nightmareActive){
+    addChat('sys','💀 악몽 난이도: "그녀"가 병원을 배회한다... 잡히면 끝이야. 숨어!');
+    toast('💀 악몽... 그녀가 온다');
+    scheduleNightmareIntro();
+  }
   renderQuestsSingle();
-  drawBoard([{text:'🧍 싱글플레이'},{text:'난이도: '+['쉬움 😊','보통 😨','어려움 😱','악몽 💀'][singleDiff]},{text:'WASD 이동 · E 상호작용'},{text:'퀘스트를 순서대로 깨세요!'},{text:'F1~F9 춤도 가능 🕺',color:'#fde68a'}]);
+  drawBoard([{text:'🧍 싱글플레이'},{text:'난이도: '+['쉬움 😊','보통 😨','어려움 😱','악몽 💀'][singleDiff]},{text:'WASD 이동 · E 상호작용'},{text:'퀘스트를 순서대로 깨세요!'},{text:'F1~F9 춤도 가능 🕺',color:'#fde68a'},...(nightmareActive?[{text:'💀 그녀를 피하세요! 잡히면 게임 오버',color:'#f87171'},{text:'정신력(sanity)이 떨어지면 화면이 흔들려요',color:'#fca5a5'}]:[])]);
 }
 function renderQuestsSingle(){
   if(!botState) return;
@@ -619,6 +677,256 @@ function singleQuest(id){
   sfx.success(); renderQuestsSingle();
 }
 
+// ---------- 악몽 난이도: 추적 AI "그녀" ----------
+function makeNightmare(){
+  const g=new THREE.Group();
+  const dress=new THREE.MeshStandardMaterial({color:0x1a0505,roughness:0.95});
+  const skin=new THREE.MeshStandardMaterial({color:0xd8cfc4,roughness:0.9});
+  const hairM=new THREE.MeshStandardMaterial({color:0x050505,roughness:1});
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.52,1.35,10),dress);
+  body.position.y=0.85; body.castShadow=true; g.add(body);
+  const chest=new THREE.Mesh(new THREE.SphereGeometry(0.26,12,10),dress);
+  chest.position.y=1.5; chest.scale.set(1,0.8,1); g.add(chest);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.26,16,12),skin);
+  head.position.y=1.82; head.castShadow=true; g.add(head);
+  // 긴 흑발 (얼굴 가림)
+  const hair=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.42,0.85,12,1,true),hairM);
+  hair.position.y=1.72; g.add(hair);
+  const hairTop=new THREE.Mesh(new THREE.SphereGeometry(0.29,14,10),hairM);
+  hairTop.position.y=1.95; g.add(hairTop);
+  const hairBack=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.9,0.12),hairM);
+  hairBack.position.set(0,1.5,-0.2); g.add(hairBack);
+  // 새카만 눈 (구멍)
+  const eyeM=new THREE.MeshBasicMaterial({color:0x000000});
+  [-0.09,0.09].forEach(dx=>{ const e=new THREE.Mesh(new THREE.SphereGeometry(0.045,8,8),eyeM); e.position.set(dx,1.86,0.23); g.add(e); });
+  // 찢어진 입
+  const mouth=new THREE.Mesh(new THREE.TorusGeometry(0.09,0.02,6,14,Math.PI),eyeM);
+  mouth.position.set(0,1.7,0.24); mouth.rotation.z=Math.PI; g.add(mouth);
+  const armL=new THREE.Mesh(new THREE.CapsuleGeometry(0.07,0.65,3,8),skin);
+  armL.position.set(-0.38,1.15,0); armL.castShadow=true; g.add(armL);
+  const armR=armL.clone(); armR.position.x=0.38; g.add(armR);
+  // 이름표
+  const c=document.createElement('canvas'); c.width=256; c.height=64;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle='rgba(60,0,0,.7)'; ctx.beginPath(); ctx.roundRect(8,8,240,48,12); ctx.fill();
+  ctx.fillStyle='#fca5a5'; ctx.font='bold 30px sans-serif'; ctx.textAlign='center';
+  ctx.fillText('그녀',128,44);
+  const tex=new THREE.CanvasTexture(c);
+  const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));
+  spr.scale.set(1.3,0.33,1); spr.position.y=2.3; g.add(spr);
+  // 붉은 오라
+  const aura=new THREE.PointLight(0xff2222,0,9,1.8); aura.position.y=1.4; g.add(aura);
+  scene.add(g);
+  return {group:g,body,head,armL,armR,hair,spr,aura,
+    state:'dormant', phaseT:0, targetPos:new THREE.Vector3(), lastChasePos:null,
+    huntLevel:0, graceT:0, screamCd:0, vanishCd:0, twitchT:0, speedMul:1};
+}
+function spawnNightmare(){
+  if(nightmareAI) scene.remove(nightmareAI.group);
+  nightmareAI=makeNightmare();
+  const sp=NIGHTMARE_SPAWNS[nightmareSpawnIdx%NIGHTMARE_SPAWNS.length];
+  nightmareSpawnIdx++;
+  nightmareAI.group.position.set(sp.x,0.15,sp.z);
+  nightmareAI.group.rotation.y=Math.atan2(camera.position.x-sp.x,camera.position.z-sp.z);
+  nightmareAI.state='dormant'; nightmareAI.phaseT=0; nightmareAI.graceT=0;
+  nightmareSpawned=true;
+  nightmareAI.aura.intensity=4;
+  sfx.whisper(); sfx.creak();
+  toast('👻 ...그녀가 나타났다');
+  addChat('sys','👻 "그녀"가 병원에 나타났다. 잡히면 끝!');
+}
+function scheduleNightmareIntro(){
+  nightmareTimers.intro=setTimeout(()=>{
+    if(!nightmareActive||nightmareCaught) return;
+    spawnNightmare();
+  },9000);
+}
+function nightmareDist(){
+  if(!nightmareAI) return 999;
+  return nightmareAI.group.position.distanceTo(camera.position);
+}
+function nightmareCanSeePlayer(){
+  if(!nightmareAI) return false;
+  const g=nightmareAI.group.position;
+  const toP=new THREE.Vector3(camera.position.x-g.x,0,camera.position.z-g.z);
+  const dist=toP.length();
+  if(dist>14) return false;
+  const fwd=new THREE.Vector3(Math.sin(g.rotation.y),0,Math.cos(g.rotation.y));
+  const dot=fwd.dot(toP.clone().normalize());
+  const fovCos = dist<3 ? -1 : 0.35; // 3m 이내는 등 뒤에서도 감지 (공포)
+  if(dot<fovCos) return false;
+  // 벽 통과 시야 차단: 중간 지점 충돌 검사
+  const steps=Math.max(2,Math.floor(dist/0.8));
+  for(let i=1;i<steps;i++){
+    const t=i/steps;
+    const mx=g.x+toP.x*t, mz=g.z+toP.z*t;
+    for(const c of colliders){ if((mx-c.x)**2+(mz-c.z)**2 < c.r*c.r*0.64) return false; }
+  }
+  return true;
+}
+function nightmareUpdate(dt){
+  if(!nightmareActive || nightmareCaught || !botState) return;
+  if(!nightmareSpawned){
+    // 퀘스트 진행도에 따라 더 빨리 나타남
+    const qCount=Object.keys(botState.quests).length;
+    if(qCount>=1 && Math.random()<dt*0.02) spawnNightmare();
+    return;
+  }
+  if(!nightmareAI) return;
+  const ai=nightmareAI, g=ai.group;
+  ai.phaseT+=dt;
+  ai.screamCd-=dt; ai.vanishCd-=dt;
+  const dist=nightmareDist();
+  const seen=nightmareCanSeePlayer();
+  const fuseN=botState.fuses||0;
+  const powerOn=botState.powerOn?1:0;
+  const keycard=botState.keycard?1:0;
+  ai.huntLevel = clamp(fuseN*0.15 + powerOn*0.3 + keycard*0.35, 0, 0.8);
+  // ---- 상태 전이 ----
+  if(ai.state==='dormant'){
+    // 6초간 서 있다가 배회 시작 (출현 연출)
+    if(ai.phaseT>6){ ai.state='wander'; ai.phaseT=0; pickWanderTarget(); }
+  }
+  else if(ai.state==='wander'){
+    if(seen){ ai.state='stalk'; ai.phaseT=0; ai.lastChasePos=camera.position.clone(); }
+    else if(Math.random()<dt*0.02){ pickWanderTarget(); }
+    else if(Math.random()<dt*0.012){ ai.state='vanish'; ai.phaseT=0; vanishNightmare(); }
+  }
+  else if(ai.state==='stalk'){
+    ai.lastChasePos=camera.position.clone();
+    if(!seen){
+      ai.state='search'; ai.phaseT=0;
+      lastKnownPos=camera.position.clone(); lastKnownTime=performance.now();
+    }
+  }
+  else if(ai.state==='search'){
+    if(seen){ ai.state='stalk'; ai.phaseT=0; ai.lastChasePos=camera.position.clone(); }
+    else if(ai.phaseT>7){ ai.state='wander'; ai.phaseT=0; pickWanderTarget(); }
+  }
+  else if(ai.state==='vanish'){
+    if(ai.phaseT>3.5){ ai.state='wander'; ai.phaseT=0; respawnNightmareFar(); }
+  }
+  // ---- 이동 ----
+  let moveTarget=null, speed=0;
+  if(ai.state==='wander'){ moveTarget=ai.targetPos; speed=1.1+ai.huntLevel*0.5; }
+  else if(ai.state==='stalk'){ moveTarget=camera.position; speed=2.6+ai.huntLevel*1.4+nightmarePhase*0.3; if(playerSpeedNow>5) speed+=0.5; }
+  else if(ai.state==='search'){ moveTarget=lastKnownPos||ai.targetPos; speed=2.0; }
+  if(moveTarget && speed>0){
+    const dx=moveTarget.x-g.position.x, dz=moveTarget.z-g.position.z;
+    const d=Math.hypot(dx,dz);
+    if(d>0.4){
+      const vx=dx/d*speed*dt, vz=dz/d*speed*dt;
+      g.position.x+=vx; g.position.z+=vz;
+      // 충돌 회피 (벽에 막히면 측면으로)
+      resolveCollisions(g.position,0.55);
+      const targetRy=Math.atan2(dx,dz);
+      let dr=targetRy-g.rotation.y;
+      while(dr>Math.PI)dr-=Math.PI*2; while(dr<-Math.PI)dr+=Math.PI*2;
+      g.rotation.y+=dr*Math.min(1,dt*4);
+    }
+  }
+  // ---- 애니메이션: 기괴한 움직임 ----
+  ai.twitchT+=dt;
+  const twitch = (ai.twitchT>2.5 && Math.random()<dt*3) ? 1 : 0;
+  if(twitch){ ai.head.rotation.z=(Math.random()-0.5)*1.4; ai.head.rotation.x=(Math.random()-0.5)*0.8; }
+  else { ai.head.rotation.z*=0.9; ai.head.rotation.x*=0.9; }
+  ai.armL.rotation.x = ai.state==='stalk' ? -1.5+Math.sin(ai.phaseT*7)*0.2 : Math.sin(ai.phaseT*1.8)*0.25;
+  ai.armR.rotation.x = ai.state==='stalk' ? -1.5+Math.cos(ai.phaseT*7)*0.2 : Math.cos(ai.phaseT*1.8)*0.25;
+  ai.armL.rotation.z = 0.25+Math.sin(ai.phaseT*2.2)*0.15;
+  ai.armR.rotation.z = -0.25-Math.cos(ai.phaseT*2.2)*0.15;
+  g.position.y = 0.15 + Math.sin(ai.phaseT*2.4)*0.05 + (ai.state==='stalk'?Math.sin(ai.phaseT*9)*0.04:0);
+  g.rotation.z = Math.sin(ai.phaseT*1.7)*0.06;
+  // 오라 강도
+  ai.aura.intensity = ai.state==='stalk' ? 14 : ai.state==='search' ? 8 : 4;
+  ai.aura.color.set(ai.state==='stalk'?0xff0000:0x991b1b);
+  // ---- 사운드: 거리에 따라 심장박동/속삭임 ----
+  if(dist<12 && ai.screamCd<=0){
+    if(dist<3.5){ sfx.scream(); ai.screamCd=5; }
+    else if(dist<7 && Math.random()<dt*0.5){ sfx.whisper(); ai.screamCd=3; }
+  }
+  // ---- 잡힘 판정 ----
+  if(dist<1.1 && ai.graceT<=0 && !nightmareCaught){
+    nightmareCaught=true;
+    nightmareCatchPlayer();
+  }
+  if(ai.graceT>0) ai.graceT-=dt;
+  // ---- 페이즈 강화 (퀘스트 진행) ----
+  const newPhase = (botState.powerOn?1:0)+(botState.keycard?1:0)+(botState.fuses>=3?1:0);
+  if(newPhase>nightmarePhase){
+    nightmarePhase=newPhase;
+    if(ai.state==='wander'){ ai.state='stalk'; ai.phaseT=0; }
+    toast('👻 그녀가 더 빨라졌다...!');
+    sfx.scream();
+  }
+}
+function pickWanderTarget(){
+  if(!nightmareAI) return;
+  const spots=[{x:-12,z:-11},{x:12,z:-11},{x:-12,z:11},{x:12,z:11},{x:0,z:-6},{x:-8,z:6},{x:8,z:6},{x:0,z:8}];
+  const s=spots[Math.floor(Math.random()*spots.length)];
+  nightmareAI.targetPos.set(s.x,0,s.z);
+}
+function vanishNightmare(){
+  if(!nightmareAI) return;
+  nightmareAI.group.visible=false;
+  sfx.whisper();
+  toast('👻 ...그녀가 사라졌다');
+}
+function respawnNightmareFar(){
+  if(!nightmareAI) return;
+  let best=null,bd=-1;
+  NIGHTMARE_SPAWNS.forEach(sp=>{
+    const d=Math.hypot(camera.position.x-sp.x,camera.position.z-sp.z);
+    if(d>bd){ bd=d; best=sp; }
+  });
+  nightmareAI.group.position.set(best.x,0.15,best.z);
+  nightmareAI.group.visible=true;
+  nightmareAI.graceT=2.5;
+  sfx.creak();
+}
+function resolveCollisions(pos,r){
+  pos.x=clamp(pos.x,-15,15); pos.z=clamp(pos.z,-13.2,13.2);
+  for(const c of colliders){
+    const dx=pos.x-c.x, dz=pos.z-c.z;
+    const minD=c.r+r*0.6;
+    const d2=dx*dx+dz*dz;
+    if(d2<minD*minD && d2>0.0001){
+      const d=Math.sqrt(d2);
+      pos.x=c.x+dx/d*minD; pos.z=c.z+dz/d*minD;
+    }
+  }
+}
+function nightmareCatchPlayer(){
+  sfx.jumpscare(); sfx.scream();
+  jumpscare();
+  camShake=1.2;
+  $('flashRed').style.opacity='1';
+  setTimeout(()=>$('flashRed').style.opacity='0',900);
+  toast('💀 그녀에게 잡혔다...!');
+  addChat('sys','💀 "그녀"에게 잡혔다... 악몽 난이도 게임 오버');
+  if(controls.isLocked) controls.unlock();
+  setTimeout(()=>location.reload(),2600);
+}
+function updateSanity(dt){
+  if(!nightmareActive || nightmareCaught) return;
+  const dist=nightmareAI?nightmareDist():999;
+  let drain=0;
+  if(dist<10) drain+=(10-dist)*0.9;
+  if(!playerMoving) drain+=0.4; // 가만히 있어도 서서히
+  if(sanity<60) drain+=1.2;
+  if(sanity<30) drain+=2.0;
+  sanity=clamp(sanity-drain*dt + (dist>12?dt*1.5:0),0,100);
+  const el=$('sanityBar'); if(el) el.style.width=sanity+'%';
+  const pill=$('sanityPill');
+  if(pill) pill.style.opacity = dist<12 ? '1' : '0.55';
+  if(sanity<=0 && !nightmareCaught){
+    nightmareCaught=true;
+    toast('🧠 정신이 무너졌다...!');
+    sfx.scream();
+    if(controls.isLocked) controls.unlock();
+    setTimeout(()=>location.reload(),2200);
+  }
+}
+
 // ---------- 게임 진입 ----------
 function enterGame(){
   gameState='playing'; startedAt=Date.now();
@@ -634,6 +942,113 @@ function enterGame(){
   }
   updateBoardFromState();
   setTimeout(()=>{ if(!locked) renderer.domElement.requestPointerLock?.(); },300);
+  // 정신력 HUD (악몽 전용)
+  $('sanityPill').classList.toggle('hidden', !nightmareActive);
+  // 시네마틱 인트로 시작 (스킵 가능)
+  startIntro();
+}
+
+// ---------- 시네마틱 인트로 (영화 카메라) ----------
+let introActive=false;
+let introT=0;
+let introDust=null;
+let introSkipped=false;
+const INTRO_SHOTS=[
+  {dur:3.2, from:[10,2.6,11], to:[7.5,2.0,8], look:[0,1.6,-4], fov:68, sub:'<span class="red">심야병원</span> — 엘리베이터의 저주'},
+  {dur:3.0, from:[7.5,2.0,8], to:[2.5,1.75,2], look:[0,1.8,-13], fov:62, sub:'버려진 병원에 갇힌 너...'},
+  {dur:3.4, from:[2.5,1.75,2], to:[-1.5,1.65,-6], look:[0,2.2,-13.2], fov:55, sub:'엘리베이터가 <span class="red">너를 기다리고 있다</span>'},
+  {dur:2.6, from:[-1.5,1.65,-6], to:[0,1.7,-10.5], look:[0,1.7,-13.4], fov:50, sub:'문이 열린다...'},
+  {dur:2.8, from:[0,1.7,-10.5], to:[0,1.7,-9.0], look:[0,1.5,-13.4], fov:58, sub:'<span class="red">도망쳐.</span> 퀘스트를 깨고 탈출해!'},
+];
+let introShotIdx=0;
+let introShotT=0;
+let introCurSub='';
+function easeInOut(x){ return x<0.5 ? 2*x*x : 1-Math.pow(-2*x+2,2)/2; }
+function makeDust(){
+  const N=420;
+  const pos=new Float32Array(N*3);
+  for(let i=0;i<N;i++){
+    pos[i*3]=-14+Math.random()*28;
+    pos[i*3+1]=0.2+Math.random()*4.4;
+    pos[i*3+2]=-13+Math.random()*26;
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const mat=new THREE.PointsMaterial({color:0xd8c9a3,size:0.045,transparent:true,opacity:0.55,depthWrite:false});
+  const pts=new THREE.Points(geo,mat);
+  scene.add(pts);
+  return pts;
+}
+function setSubtitle(html){
+  const el=$('subtitle');
+  if(html===introCurSub) return;
+  introCurSub=html;
+  el.classList.remove('on');
+  setTimeout(()=>{ el.innerHTML=html; el.classList.add('on'); },180);
+}
+function startIntro(){
+  if(introActive) return;
+  introActive=true; introSkipped=false;
+  introT=0; introShotIdx=0; introShotT=0; introCurSub='';
+  if(!introDust) introDust=makeDust();
+  introDust.visible=true;
+  $('letterTop').classList.add('on'); $('letterBottom').classList.add('on');
+  $('grain').classList.add('on');
+  $('skipHint').classList.add('on');
+  $('fadeBlack').classList.add('on');
+  setTimeout(()=>$('fadeBlack').classList.remove('on'),450);
+  if(controls.isLocked) controls.unlock();
+  ensureAudio();
+  sfx.door();
+  setTimeout(()=>sfx.elevatorDing(),900);
+}
+function endIntroUI(){
+  $('letterTop').classList.remove('on'); $('letterBottom').classList.remove('on');
+  $('grain').classList.remove('on');
+  $('skipHint').classList.remove('on');
+  $('subtitle').classList.remove('on');
+  if(introDust) introDust.visible=false;
+}
+function finishIntro(){
+  introActive=false;
+  endIntroUI();
+  camera.position.set(0,1.7,9);
+  camera.fov=75; camera.updateProjectionMatrix();
+  camera.rotation.set(0,Math.PI,0);
+  if(!locked) renderer.domElement.requestPointerLock?.();
+  if(nightmareActive) toast('💀 악몽 시작... 그녀를 피해 탈출해!');
+  else toast('🏥 게임 시작! 칠판(📋)을 확인해');
+}
+function skipIntro(){
+  if(!introActive || introSkipped) return;
+  introSkipped=true;
+  $('fadeBlack').classList.add('on');
+  setTimeout(()=>{ finishIntro(); setTimeout(()=>$('fadeBlack').classList.remove('on'),250); },420);
+}
+function updateIntro(dt){
+  introT+=dt; introShotT+=dt;
+  const shot=INTRO_SHOTS[introShotIdx];
+  if(!shot){ finishIntro(); return; }
+  const p=clamp(introShotT/shot.dur,0,1);
+  const e=easeInOut(p);
+  const fx=lerp(shot.from[0],shot.to[0],e), fy=lerp(shot.from[1],shot.to[1],e), fz=lerp(shot.from[2],shot.to[2],e);
+  // 미세한 핸드헬드 흔들림
+  const wob=0.03;
+  camera.position.set(fx+Math.sin(introT*1.7)*wob, fy+Math.sin(introT*2.3)*wob*0.6, fz);
+  camera.lookAt(shot.look[0],shot.look[1],shot.look[2]);
+  const targetFov=shot.fov;
+  camera.fov=lerp(camera.fov,targetFov,1-Math.exp(-dt*2.5));
+  camera.updateProjectionMatrix();
+  setSubtitle(shot.sub);
+  // 먼지 천천히 떠다니기
+  if(introDust){
+    introDust.rotation.y+=dt*0.012;
+    introDust.position.y=Math.sin(introT*0.4)*0.08;
+  }
+  if(p>=1){
+    introShotIdx++; introShotT=0;
+    if(introShotIdx>=INTRO_SHOTS.length){ finishIntro(); }
+  }
 }
 function updateBoardFromState(){
   const lines=[
@@ -852,6 +1267,7 @@ function setDance(d){
 
 // ---------- 입력 ----------
 addEventListener('keydown',(e)=>{
+  if(introActive){ skipIntro(); return; }
   if(e.key==='Enter' && document.activeElement===$('chatInput')){ sendChat(); return; }
   if(e.key==='Enter' && gameState==='playing' && document.activeElement!==$('chatInput')){ $('chatInput').focus(); return; }
   if(e.key==='Escape'){ $('boardOverlay').classList.add('hidden'); $('voiceBar').classList.add('hidden'); }
@@ -912,23 +1328,91 @@ function restartVoiceFx(){ /* 다음 offer부터 적용 */ if(mode==='multi'&&ro
 
 // ---------- 공포 연출 스케줄 ----------
 let horrorT=0;
+let whisperCd=0;
+function fakeJumpscare(){
+  // 가짜 점프스케어: 그림자만 스치고 사라짐 (진짜보다 무서울 때가 있다)
+  const j=$('jumpscare');
+  j.textContent='👤';
+  j.style.display='flex';
+  j.style.opacity='0.85';
+  sfx.creak();
+  setTimeout(()=>{ j.style.display='none'; j.style.opacity='1'; },180);
+}
+function nightmareHorrorEvents(dt){
+  if(!nightmareActive || nightmareCaught) return;
+  const dist=nightmareAI?nightmareDist():999;
+  const nearBoost = dist<8 ? 2.2 : 1;
+  // 1) 방향성 속삭임 (위치 무관, 점점 크게)
+  whisperCd-=dt;
+  if(whisperCd<=0){
+    whisperCd = (4+Math.random()*6)/nearBoost;
+    sfx.whisper();
+    if(Math.random()<0.35) setTimeout(()=>sfx.whisper(),700);
+    if(Math.random()<0.25) toast(['👂 ...지금 누가 불렀어?','👂 속삭임이 들린다...','👂 뒤에서...?'][Math.floor(Math.random()*3)]);
+  }
+  // 2) 가짜 점프스케어 (희귀)
+  if(Math.random()<dt*0.01*nearBoost && !ghostEventsDone.has('fake1'+Math.floor(performance.now()/45000))){
+    ghostEventsDone.add('fake1'+Math.floor(performance.now()/45000));
+    fakeJumpscare();
+  }
+  // 3) 전등 전체 정전 깜빡임
+  if(Math.random()<dt*0.008*nearBoost){
+    const saved=flickerLights.map(f=>f.base);
+    flickerLights.forEach(f=>{ f.l.intensity=0; });
+    playerLight.intensity=0; flashlight.intensity=0;
+    sfx.door();
+    setTimeout(()=>{
+      flickerLights.forEach((f,i)=>{ f.l.intensity=saved[i]||f.base; });
+      playerLight.intensity=12; flashlight.intensity=60;
+      sfx.elevatorDing();
+    },350+Math.random()*450);
+  }
+  // 4) 핏자국/낙서 벽 텍스트 연출 (토스트)
+  if(Math.random()<dt*0.006){
+    const msgs=['🩸 벽에 새겨진 글자: "그녀는 뒤에 있어"','🩸 발자국이 벽으로 이어진다...','🩸 "RUN" 이라고 적혀 있다','🩸 핏자국이 엘리베이터로 향한다'];
+    toast(msgs[Math.floor(Math.random()*msgs.length)]);
+  }
+  // 5) 그녀 근접 시 화면 흔들림/붉은 비네트 강화
+  if(dist<6){
+    camShake=Math.max(camShake,(6-dist)*0.06);
+    $('flashRed').style.opacity=String(clamp((6-dist)*0.18,0,0.85));
+  } else if(!nightmareCaught){
+    $('flashRed').style.opacity='0';
+  }
+  // 6) 정지 시간 추적 (가만히 있으면 그녀가 냄새 맡음)
+  if(!playerMoving){
+    playerStillTime+=dt;
+    if(playerStillTime>6 && nightmareAI && nightmareAI.state==='wander' && Math.random()<dt*0.1){
+      // 가만히 있으면 그녀가 이쪽으로 온다
+      nightmareAI.state='search'; nightmareAI.phaseT=0;
+      lastKnownPos=camera.position.clone(); lastKnownTime=performance.now();
+      toast('👃 ...그녀가 냄새를 맡았다. 움직여!');
+    }
+  } else playerStillTime=0;
+}
 function horrorDirector(dt){
   horrorT+=dt;
   const diffMul = mode==='single' ? [0.4,1,1.8,2.8][singleDiff] : 1;
   // 심장박동 (근접 공포)
-  if(horrorT> (2.2/diffMul)){ horrorT=0; sfx.heartbeat(); }
+  const nightmareDistNow = (nightmareActive&&nightmareAI)?nightmareDist():999;
+  const heartRate = nightmareActive ? clamp(2.2 - (12-nightmareDistNow)*0.12, 0.45, 2.2) : (2.2/diffMul);
+  if(horrorT>heartRate){ horrorT=0; sfx.heartbeat(); if(nightmareActive&&nightmareDistNow<6) setTimeout(()=>sfx.heartbeat(),220); }
   // 가끔 속삭임/삐걱
-  if(Math.random()<dt*0.05*diffMul){ sfx.whisper(); toast('👻 ...누군가 속삭이는 것 같은데?'); }
-  if(Math.random()<dt*0.04*diffMul) sfx.creak();
+  if(!nightmareActive){
+    if(Math.random()<dt*0.05*diffMul){ sfx.whisper(); toast('👻 ...누군가 속삭이는 것 같은데?'); }
+    if(Math.random()<dt*0.04*diffMul) sfx.creak();
+  }
   // 희귀 점프스케어 (싱글 악몽에서만)
-  if(mode==='single' && singleDiff===3 && Math.random()<dt*0.008) jumpscare();
+  if(mode==='single' && singleDiff===3 && Math.random()<dt*0.004) jumpscare();
   // 조명 깜빡임
   flickerLights.forEach(f=>{
     const n=Math.sin(performance.now()*0.02+f.phase)*Math.sin(performance.now()*0.007+f.phase*2);
     f.l.intensity=f.base*(n>0.92?0.15:1)*(0.85+Math.random()*0.15);
   });
   const el=window.__elevLight;
-  if(el && Math.random()<dt*0.3) el.intensity=Math.random()<0.5?0:14;
+  if(el && Math.random()<dt*(nightmareActive?0.8:0.3)) el.intensity=Math.random()<0.5?0:14;
+  // 악몽 전용 공포 이벤트
+  if(nightmareActive) nightmareHorrorEvents(dt);
 }
 
 // ---------- 메인 루프 ----------
@@ -939,27 +1423,33 @@ function animate(){
   const t=clock.elapsedTime;
 
   if(gameState==='playing'){
-    // 이동 (PointerLock 기준)
-    const speedBase=(keys['shift']?7.5:4.2);
-    const fwd=new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y=0; fwd.normalize();
-    const right=new THREE.Vector3().crossVectors(fwd,new THREE.Vector3(0,1,0)).negate();
-    const move=new THREE.Vector3();
-    if(keys['w']) move.add(fwd);
-    if(keys['s']) move.sub(fwd);
-    if(keys['a']) move.add(right);
-    if(keys['d']) move.sub(right);
-    if(move.lengthSq()>0) move.normalize().multiplyScalar(speedBase*dt);
-    camera.position.add(move);
-    // 경계 + 충돌
-    camera.position.x=clamp(camera.position.x,-15,15);
-    camera.position.z=clamp(camera.position.z,-13.2,13.2);
-    camera.position.y=1.7+Math.sin(t*(move.lengthSq()>0?8:2))*(move.lengthSq()>0?0.04:0.01);
-    for(const c of colliders){
-      const dx=camera.position.x-c.x, dz=camera.position.z-c.z;
-      const d2=dx*dx+dz*dz;
-      if(d2<c.r*c.r && d2>0.0001){
-        const d=Math.sqrt(d2);
-        camera.position.x=c.x+dx/d*c.r; camera.position.z=c.z+dz/d*c.r;
+    if(introActive){
+      updateIntro(dt);
+    } else {
+      // 이동 (PointerLock 기준)
+      const speedBase=(keys['shift']?7.5:4.2);
+      const fwd=new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y=0; fwd.normalize();
+      const right=new THREE.Vector3().crossVectors(fwd,new THREE.Vector3(0,1,0)).negate();
+      const move=new THREE.Vector3();
+      if(keys['w']) move.add(fwd);
+      if(keys['s']) move.sub(fwd);
+      if(keys['a']) move.add(right);
+      if(keys['d']) move.sub(right);
+      if(move.lengthSq()>0) move.normalize().multiplyScalar(speedBase*dt);
+      playerMoving = move.lengthSq()>0;
+      playerSpeedNow = move.lengthSq()>0 ? speedBase : 0;
+      camera.position.add(move);
+      // 경계 + 충돌
+      camera.position.x=clamp(camera.position.x,-15,15);
+      camera.position.z=clamp(camera.position.z,-13.2,13.2);
+      camera.position.y=1.7+Math.sin(t*(move.lengthSq()>0?8:2))*(move.lengthSq()>0?0.04:0.01);
+      for(const c of colliders){
+        const dx=camera.position.x-c.x, dz=camera.position.z-c.z;
+        const d2=dx*dx+dz*dz;
+        if(d2<c.r*c.r && d2>0.0001){
+          const d=Math.sqrt(d2);
+          camera.position.x=c.x+dx/d*c.r; camera.position.z=c.z+dz/d*c.r;
+        }
       }
     }
     // 조명/손전등 따라다니기
@@ -979,6 +1469,18 @@ function animate(){
     checkInteract();
     horrorDirector(dt);
     checkSpeaking();
+    // 악몽 AI + 정신력
+    if(nightmareActive && !introActive){
+      nightmareUpdate(dt);
+      updateSanity(dt);
+    }
+    // 카메라 흔들림 (악몽 근접/점프스케어)
+    if(camShake>0.001){
+      camera.position.x+=(Math.random()-0.5)*camShake*0.25;
+      camera.position.y+=(Math.random()-0.5)*camShake*0.18;
+      camera.rotation.z+=(Math.random()-0.5)*camShake*0.03;
+      camShake*=Math.exp(-dt*2.2);
+    }
     // 음성 offer (새 참가자)
     if(mode==='multi'&&roomState&&localStream){
       roomState.players.forEach(p=>{ if(p.id!==myId && !peers.has(p.id)) offerTo(p.id); });
@@ -1009,3 +1511,7 @@ setInterval(()=>{ if(mode==='multi' && ws && ws.readyState===1) sendMsg({t:'ping
 setLoad(30,'병원 로딩 중...');
 animate();
 setTimeout(()=>{ setLoad(100,'준비 완료!'); setTimeout(()=>{ $('loader').classList.add('hidden'); $('menu').classList.remove('hidden'); },350); },600);
+
+</script>
+</body>
+</html>
