@@ -278,13 +278,14 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+renderer.toneMappingExposure = 1.25;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 $('app').appendChild(renderer.domElement);
 
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x030405);
-scene.fog = new THREE.FogExp2(0x050607, 0.055);
+scene.fog = new THREE.FogExp2(0x060809, 0.038);
 
 const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 200);
 camera.position.set(0,1.7,8);
@@ -351,6 +352,11 @@ const ambient = new THREE.AmbientLight(0x334155, 0.35); scene.add(ambient);
 const hemi = new THREE.HemisphereLight(0x64748b, 0x111827, 0.3); scene.add(hemi);
 const playerLight = new THREE.PointLight(0xffd9a0, 12, 14, 1.8); scene.add(playerLight);
 const flashlight = new THREE.SpotLight(0xfff2cc, 60, 30, 0.5, 0.45, 1.2); scene.add(flashlight); scene.add(flashlight.target);
+flashlight.castShadow = true;
+flashlight.shadow.mapSize.set(1024,1024);
+flashlight.shadow.bias = -0.0004;
+flashlight.shadow.camera.near = 0.3;
+flashlight.shadow.camera.far = 30;
 
 // FPS 뷰모델: 손 + 손전등 (카메라에 부착)
 const viewmodel = new THREE.Group();
@@ -388,44 +394,124 @@ function addLight(x,y,z,color=0x93c5fd,intensity=8,dist=16){
 
 // 텍스처: 캔버스로 만든 부서진 병원 벽/칠판
 function wallTexture(){
-  const c=document.createElement('canvas'); c.width=c.height=512;
+  const S=1024;
+  const c=document.createElement('canvas'); c.width=c.height=S;
   const g=c.getContext('2d');
-  g.fillStyle='#9aa5a1'; g.fillRect(0,0,512,512);
-  g.fillStyle='#7d8a86'; g.fillRect(0,380,512,132); // 하단 타일
+  g.fillStyle='#a8b3ad'; g.fillRect(0,0,S,S);
+  // 상단 페인트 질감 (브러시 결)
+  for(let i=0;i<2600;i++){
+    const y=Math.random()*760, x=Math.random()*S;
+    g.fillStyle=`rgba(${140+Math.random()*60|0},${150+Math.random()*55|0},${145+Math.random()*45|0},${Math.random()*0.08})`;
+    g.fillRect(x,y,20+Math.random()*90,1.5);
+  }
+  g.fillStyle='#77827c'; g.fillRect(0,760,S,264);
+  // 타일 줄무늬
   g.strokeStyle='rgba(60,70,66,.5)'; g.lineWidth=2;
-  for(let y=380;y<512;y+=33){ g.beginPath(); g.moveTo(0,y); g.lineTo(512,y); g.stroke(); }
-  for(let x=0;x<512;x+=64){ g.beginPath(); g.moveTo(x,380); g.lineTo(x,512); g.stroke(); }
-  // 얼룩/균열
-  for(let i=0;i<260;i++){
-    g.fillStyle=`rgba(${40+Math.random()*40|0},${45+Math.random()*35|0},${40+Math.random()*30|0},${Math.random()*0.22})`;
-    g.beginPath(); g.arc(Math.random()*512,Math.random()*512,4+Math.random()*36,0,7); g.fill();
+  for(let y=760;y<S;y+=66){ g.beginPath(); g.moveTo(0,y); g.lineTo(S,y); g.stroke(); }
+  for(let x=0;x<S;x+=128){ g.beginPath(); g.moveTo(x,760); g.lineTo(x,S); g.stroke(); }
+  // 테두리 라인
+  g.fillStyle='rgba(70,80,75,.9)'; g.fillRect(0,756,S,6);
+  // 얼룩 (다층)
+  for(let i=0;i<520;i++){
+    g.fillStyle=`rgba(${35+Math.random()*45|0},${40+Math.random()*40|0},${35+Math.random()*35|0},${Math.random()*0.2})`;
+    g.beginPath(); g.arc(Math.random()*S,Math.random()*S,6+Math.random()*70,0,7); g.fill();
   }
-  g.strokeStyle='rgba(30,32,30,.75)'; g.lineWidth=1.5;
-  for(let i=0;i<14;i++){
-    let x=Math.random()*512,y=Math.random()*512; g.beginPath(); g.moveTo(x,y);
-    for(let s=0;s<8;s++){ x+=(Math.random()-0.5)*60; y+=Math.random()*40; g.lineTo(x,y); }
+  // 물때 (아래쪽으로 번짐)
+  for(let i=0;i<26;i++){
+    const x=Math.random()*S, len=80+Math.random()*300;
+    const gr=g.createLinearGradient(x,0,x,len);
+    gr.addColorStop(0,'rgba(60,65,60,.22)'); gr.addColorStop(1,'rgba(60,65,60,0)');
+    g.fillStyle=gr; g.fillRect(x,Math.random()*300,3+Math.random()*9,len);
+  }
+  // 균열 (가지치기)
+  g.strokeStyle='rgba(28,30,28,.8)'; g.lineWidth=2;
+  for(let i=0;i<16;i++){
+    let x=Math.random()*S,y=Math.random()*S; g.beginPath(); g.moveTo(x,y);
+    for(let s=0;s<10;s++){ x+=(Math.random()-0.5)*110; y+=Math.random()*70; g.lineTo(x,y); }
     g.stroke();
+    g.lineWidth=1;
+    let bx=x,by=y;
+    for(let s=0;s<5;s++){ bx+=(Math.random()-0.5)*70; by+=Math.random()*40; g.beginPath(); g.moveTo(x,y); g.lineTo(bx,by); g.stroke(); }
+    g.lineWidth=2;
   }
-  // 핏자국
-  for(let i=0;i<10;i++){
-    const x=Math.random()*512,y=200+Math.random()*260;
-    const gr=g.createRadialGradient(x,y,2,x,y,26+Math.random()*30);
+  // 핏자국 + 핏방울 자국
+  for(let i=0;i<14;i++){
+    const x=Math.random()*S,y=380+Math.random()*520;
+    const gr=g.createRadialGradient(x,y,2,x,y,40+Math.random()*55);
     gr.addColorStop(0,'rgba(120,10,10,.55)'); gr.addColorStop(1,'rgba(120,10,10,0)');
-    g.fillStyle=gr; g.beginPath(); g.arc(x,y,56,0,7); g.fill();
+    g.fillStyle=gr; g.beginPath(); g.arc(x,y,95,0,7); g.fill();
+    for(let j=0;j<8;j++){
+      g.fillStyle='rgba(120,10,10,.5)';
+      g.beginPath(); g.arc(x+(Math.random()-0.5)*140,y+(Math.random()-0.5)*90,2+Math.random()*5,0,7); g.fill();
+    }
   }
-  // 낙서: "도와줘"
-  g.fillStyle='rgba(90,10,10,.8)'; g.font='bold 44px cursive';
-  g.save(); g.translate(120,180); g.rotate(-0.06); g.fillText('도와줘...',0,0); g.restore();
-  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace; return t;
+  // 낙서: "도와줘" + "RUN"
+  g.fillStyle='rgba(90,10,10,.85)'; g.font='bold 88px cursive';
+  g.save(); g.translate(220,340); g.rotate(-0.06); g.fillText('도와줘...',0,0); g.restore();
+  g.font='bold 64px cursive'; g.fillStyle='rgba(70,8,8,.75)';
+  g.save(); g.translate(640,520); g.rotate(0.04); g.fillText('RUN',0,0); g.restore();
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace;
+  t.anisotropy=8;
+  // PBR 노멀맵 (같은 캔버스에서 높이 기반 생성)
+  const nc=document.createElement('canvas'); nc.width=nc.height=512;
+  const ng=nc.getContext('2d');
+  ng.fillStyle='#8080ff'; ng.fillRect(0,0,512,512);
+  for(let i=0;i<900;i++){
+    const x=Math.random()*512,y=Math.random()*512,r=4+Math.random()*26;
+    const gr=ng.createRadialGradient(x,y,0,x,y,r);
+    const v=Math.random()<0.5?'rgba(100,100,255,.25)':'rgba(160,160,255,.25)';
+    gr.addColorStop(0,v); gr.addColorStop(1,'rgba(128,128,255,0)');
+    ng.fillStyle=gr; ng.beginPath(); ng.arc(x,y,r,0,7); ng.fill();
+  }
+  ng.strokeStyle='rgba(60,60,200,.5)'; ng.lineWidth=1.5;
+  for(let i=0;i<20;i++){
+    let x=Math.random()*512,y=Math.random()*512; ng.beginPath(); ng.moveTo(x,y);
+    for(let s=0;s<7;s++){ x+=(Math.random()-0.5)*70; y+=Math.random()*45; ng.lineTo(x,y); }
+    ng.stroke();
+  }
+  const nt=new THREE.CanvasTexture(nc); nt.wrapS=nt.wrapT=THREE.RepeatWrapping;
+  t.userData.normalMap=nt;
+  return t;
 }
 function floorTexture(){
-  const c=document.createElement('canvas'); c.width=c.height=512;
+  const S=1024;
+  const c=document.createElement('canvas'); c.width=c.height=S;
   const g=c.getContext('2d');
-  g.fillStyle='#6b7280'; g.fillRect(0,0,512,512);
-  g.strokeStyle='rgba(30,35,40,.6)'; g.lineWidth=3;
-  for(let i=0;i<=512;i+=128){ g.beginPath(); g.moveTo(i,0); g.lineTo(i,512); g.stroke(); g.beginPath(); g.moveTo(0,i); g.lineTo(512,i); g.stroke(); }
-  for(let i=0;i<200;i++){ g.fillStyle=`rgba(20,22,25,${Math.random()*0.25})`; g.beginPath(); g.arc(Math.random()*512,Math.random()*512,3+Math.random()*24,0,7); g.fill(); }
-  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(6,6); t.colorSpace=THREE.SRGBColorSpace; return t;
+  g.fillStyle='#7a828c'; g.fillRect(0,0,S,S);
+  // 타일별 톤 차이
+  for(let ty=0;ty<4;ty++) for(let tx=0;tx<4;tx++){
+    const v=118+Math.random()*22|0;
+    g.fillStyle=`rgb(${v},${v+6},${v+12})`;
+    g.fillRect(tx*256,ty*256,256,256);
+  }
+  g.strokeStyle='rgba(28,32,38,.75)'; g.lineWidth=5;
+  for(let i=0;i<=S;i+=256){ g.beginPath(); g.moveTo(i,0); g.lineTo(i,S); g.stroke(); g.beginPath(); g.moveTo(0,i); g.lineTo(S,i); g.stroke(); }
+  // 반사 하이라이트 (젖은 바닥 느낌)
+  for(let i=0;i<30;i++){
+    const x=Math.random()*S,y=Math.random()*S;
+    const gr=g.createRadialGradient(x,y,4,x,y,60+Math.random()*120);
+    gr.addColorStop(0,'rgba(200,215,230,.10)'); gr.addColorStop(1,'rgba(200,215,230,0)');
+    g.fillStyle=gr; g.beginPath(); g.arc(x,y,180,0,7); g.fill();
+  }
+  // 얼룩/먼지
+  for(let i=0;i<500;i++){ g.fillStyle=`rgba(20,22,25,${Math.random()*0.28})`; g.beginPath(); g.arc(Math.random()*S,Math.random()*S,3+Math.random()*38,0,7); g.fill(); }
+  // 핏자국 (바닥)
+  for(let i=0;i<8;i++){
+    const x=Math.random()*S,y=Math.random()*S;
+    const gr=g.createRadialGradient(x,y,2,x,y,30+Math.random()*50);
+    gr.addColorStop(0,'rgba(110,8,8,.6)'); gr.addColorStop(1,'rgba(110,8,8,0)');
+    g.fillStyle=gr; g.beginPath(); g.arc(x,y,80,0,7); g.fill();
+  }
+  // 발자국
+  g.fillStyle='rgba(40,30,25,.35)';
+  for(let i=0;i<22;i++){
+    const x=100+i*36+Math.sin(i)*14, y=300+i*18+(i%2?10:-10);
+    g.save(); g.translate(x,y); g.rotate(0.5+Math.sin(i*0.7)*0.15);
+    g.beginPath(); g.ellipse(0,0,7,13,0,0,7); g.fill(); g.restore();
+  }
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(5,5); t.colorSpace=THREE.SRGBColorSpace;
+  t.anisotropy=8;
+  return t;
 }
 function boardTexture(){
   const c=document.createElement('canvas'); c.width=1024; c.height=640;
@@ -459,7 +545,8 @@ function box(x,y,z,w,h,d,mat,ry=0){
   scene.add(m); return m;
 }
 function wall(x,z,w,d,ry=0){
-  const mat=new THREE.MeshStandardMaterial({map:wallTexture(),roughness:0.95});
+  const wt=wallTexture();
+  const mat=new THREE.MeshStandardMaterial({map:wt,normalMap:wt.userData.normalMap,normalScale:new THREE.Vector2(0.6,0.6),roughness:0.92,metalness:0.02});
   const m=box(x,2.5,z,w,5,d,mat,ry);
   // 충돌 근사: 긴 변 기준 원형들
   const len=Math.max(w,d);
@@ -474,7 +561,7 @@ function wall(x,z,w,d,ry=0){
 function buildHospital(){
   const wallMat=()=>new THREE.MeshStandardMaterial({map:wallTexture(),roughness:0.95});
   // 바닥
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({map:floorTexture(),roughness:0.9}));
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({map:floorTexture(),roughness:0.45,metalness:0.08,envMapIntensity:0.5}));
   floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
   // 천장
   const ceil=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({color:0x4b5563,roughness:1}));
@@ -539,6 +626,48 @@ function buildHospital(){
   addLight(0,4.0,-12,0xffffff,10);
 }
 buildHospital();
+
+// ---------- 천장 조명 패널 + 포스터 ----------
+function ceilingPanels(){
+  const panelM=new THREE.MeshBasicMaterial({color:0xdfe8f0});
+  const frameM=new THREE.MeshStandardMaterial({color:0x9aa3ab,metalness:0.6,roughness:0.5});
+  const spots=[[-8,6],[8,6],[0,-6],[-10,-10],[10,-10],[0,10],[-8,-2],[8,-2]];
+  spots.forEach(([x,z],i)=>{
+    const g=new THREE.Group();
+    const frame=new THREE.Mesh(new THREE.BoxGeometry(2.2,0.08,1.1),frameM); g.add(frame);
+    const panel=new THREE.Mesh(new THREE.PlaneGeometry(2.0,0.9),panelM.clone());
+    panel.rotation.x=Math.PI/2; panel.position.y=-0.05; g.add(panel);
+    g.position.set(x,4.96,z);
+    scene.add(g);
+    flickerLights.push({l:{intensity:0,set intensity(v){ panel.material.color.setScalar(0.35+v/18); }},base:9,phase:i*1.7,panel});
+  });
+}
+function posters(){
+  function posterTex(lines,bg,fg){
+    const c=document.createElement('canvas'); c.width=256; c.height=384;
+    const g=c.getContext('2d');
+    g.fillStyle=bg; g.fillRect(0,0,256,384);
+    g.fillStyle=fg; g.textAlign='center';
+    lines.forEach((ln,i)=>{ g.font=(i===0?'bold 34px':'24px')+' sans-serif'; g.fillText(ln,128,70+i*44); });
+    // 찢긴 자국
+    g.fillStyle='rgba(0,0,0,.25)';
+    g.beginPath(); g.moveTo(0,300); g.lineTo(256,340); g.lineTo(256,384); g.lineTo(0,384); g.fill();
+    const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t;
+  }
+  const defs=[
+    {p:[-15.68,2.6,-4],ry:Math.PI/2,tex:posterTex(['🏥 심야병원','진료 안내','밤 12시 이후','출입 금지'],'#d8cfc0','#7f1d1d')},
+    {p:[15.68,2.6,2],ry:-Math.PI/2,tex:posterTex(['⚠️ 주의','엘리베이터','B1층 운행','중지'],'#c9d4c5','#14532d')},
+    {p:[-4,2.6,13.68],ry:Math.PI,tex:posterTex(['🧍 환자','미리 등록','필수'],'#d8cfc0','#1e3a5f')},
+    {p:[6,2.6,-13.68],ry:0,tex:posterTex(['🚫 금지','수술실 촬영','엄금'],'#e5e0d5','#7f1d1d')},
+  ];
+  defs.forEach(d=>{
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(0.9,1.35),new THREE.MeshStandardMaterial({map:d.tex,roughness:0.9}));
+    m.position.set(...d.p); m.rotation.y=d.ry; m.rotation.z=(Math.random()-0.5)*0.06;
+    scene.add(m);
+  });
+}
+ceilingPanels();
+posters();
 
 // ---------- FPS급 고퀄리티 소품 ----------
 function detailedBed(x,z,ry){
@@ -725,19 +854,60 @@ function makeAvatar(name,color,isMe=false){
   const g=new THREE.Group();
   const mat=new THREE.MeshStandardMaterial({color:new THREE.Color(color),roughness:0.7});
   const skin=new THREE.MeshStandardMaterial({color:0xf5c99b,roughness:0.8});
-  const body=new THREE.Mesh(new THREE.CapsuleGeometry(0.32,0.7,4,10),mat);
-  body.position.y=1.05; body.castShadow=true; g.add(body);
+  const darkM=new THREE.MeshStandardMaterial({color:0x2b3440,roughness:0.85});
+  const whiteM=new THREE.MeshStandardMaterial({color:0xf3f4f6,roughness:0.9});
+  // 몸통: 병원복 가운 (위 흰색, 아래 색상)
+  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(0.34,0.55,6,14),whiteM);
+  torso.position.y=1.18; torso.castShadow=true; g.add(torso);
+  const skirt=new THREE.Mesh(new THREE.CylinderGeometry(0.36,0.42,0.5,14),mat);
+  skirt.position.y=0.82; skirt.castShadow=true; g.add(skirt);
+  const body=torso;
+  // 목 + 머리
+  const neck=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.11,0.18,10),skin);
+  neck.position.y=1.62; g.add(neck);
   const head=new THREE.Mesh(new THREE.SphereGeometry(0.27,16,12),skin);
   head.position.y=1.78; head.castShadow=true; g.add(head);
+  // 머리카락 (뒤/위 덮개)
+  const hairM=new THREE.MeshStandardMaterial({color:0x2a1c12,roughness:0.95});
+  const hair=new THREE.Mesh(new THREE.SphereGeometry(0.285,16,12,0,Math.PI*2,0,Math.PI*0.55),hairM);
+  hair.position.y=1.8; hair.rotation.x=-0.25; g.add(hair);
+  const hairBack=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.35,0.1),hairM);
+  hairBack.position.set(0,1.66,-0.2); g.add(hairBack);
   // 눈 (공포)
   const eyeMat=new THREE.MeshBasicMaterial({color:0x111111});
   [-0.09,0.09].forEach(dx=>{ const e=new THREE.Mesh(new THREE.SphereGeometry(0.035,8,8),eyeMat); e.position.set(dx,1.82,0.24); g.add(e); });
+  // 눈썹
+  [-0.09,0.09].forEach(dx=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.025,0.02),hairM); b.position.set(dx,1.9,0.25); b.rotation.z=dx<0?0.25:-0.25; g.add(b); });
   const mouth=new THREE.Mesh(new THREE.TorusGeometry(0.08,0.018,6,12,Math.PI),eyeMat);
   mouth.position.set(0,1.68,0.25); mouth.rotation.x=0.2; mouth.rotation.z=Math.PI; g.add(mouth);
-  const armL=new THREE.Mesh(new THREE.CapsuleGeometry(0.09,0.5,3,8),mat); armL.position.set(-0.45,1.25,0); armL.castShadow=true; g.add(armL);
-  const armR=armL.clone(); armR.position.x=0.45; g.add(armR);
-  const legL=new THREE.Mesh(new THREE.CapsuleGeometry(0.11,0.45,3,8),new THREE.MeshStandardMaterial({color:0x1f2937})); legL.position.set(-0.16,0.35,0); g.add(legL);
-  const legR=legL.clone(); legR.position.x=0.16; g.add(legR);
+  // 팔: 위팔(소매) + 아래팔(피부) + 손
+  function makeArm(side){
+    const grp=new THREE.Group();
+    const upper=new THREE.Mesh(new THREE.CapsuleGeometry(0.1,0.28,4,10),whiteM);
+    upper.position.y=-0.18; upper.castShadow=true; grp.add(upper);
+    const fore=new THREE.Mesh(new THREE.CapsuleGeometry(0.08,0.26,4,10),skin);
+    fore.position.y=-0.52; fore.castShadow=true; grp.add(fore);
+    const handM=new THREE.Mesh(new THREE.SphereGeometry(0.09,10,8),skin);
+    handM.scale.set(1,1.2,1); handM.position.y=-0.74; grp.add(handM);
+    grp.position.set(side*0.42,1.42,0);
+    return grp;
+  }
+  const armL=makeArm(-1); g.add(armL);
+  const armR=makeArm(1); g.add(armR);
+  // 다리: 병원복 바지 + 신발
+  function makeLeg(side){
+    const grp=new THREE.Group();
+    const thigh=new THREE.Mesh(new THREE.CapsuleGeometry(0.13,0.3,4,10),mat);
+    thigh.position.y=-0.22; thigh.castShadow=true; grp.add(thigh);
+    const shin=new THREE.Mesh(new THREE.CapsuleGeometry(0.1,0.28,4,10),mat);
+    shin.position.y=-0.58; shin.castShadow=true; grp.add(shin);
+    const shoe=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.09,0.3),darkM);
+    shoe.position.set(0,-0.82,0.06); shoe.castShadow=true; grp.add(shoe);
+    grp.position.set(side*0.17,0.95,0);
+    return grp;
+  }
+  const legL=makeLeg(-1); g.add(legL);
+  const legR=makeLeg(1); g.add(legR);
   // 이름표
   const c=document.createElement('canvas'); c.width=256; c.height=64;
   const ctx=c.getContext('2d');
