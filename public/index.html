@@ -12,8 +12,8 @@
   canvas{display:block}
   .hidden{display:none!important}
   /* ---------- 로딩 ---------- */
-  #loader{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;background:radial-gradient(ellipse at 50% 42%,#16202a 0%,#070b10 45%,#000 100%);color:#e5e7eb;transition:opacity .9s ease,visibility .9s;overflow:hidden}
   #loader.done{opacity:0;visibility:hidden;pointer-events:none}
+  #loader{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;background:radial-gradient(ellipse at 50% 40%,#1a0505 0%,#0a0203 42%,#000 78%);color:#e5e7eb;transition:opacity .9s ease,visibility .9s;overflow:hidden}
   #loader .vign{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.85) 100%)}
   #loader .flickerLight{position:absolute;top:12%;left:50%;transform:translateX(-50%);width:min(520px,80vw);height:64px;pointer-events:none;background:radial-gradient(ellipse at center,rgba(186,242,255,.20),rgba(186,242,255,.05) 55%,transparent 75%);animation:flicker 4.5s infinite}
   @keyframes flicker{0%,100%{opacity:.85}7%{opacity:.35}9%{opacity:.9}38%{opacity:.55}40%{opacity:.95}41%{opacity:.25}43%{opacity:.8}72%{opacity:.6}}
@@ -28,6 +28,9 @@
   #bar{height:100%;width:0%;background:linear-gradient(90deg,#7f1d1d,#ef4444,#fca5a5);box-shadow:0 0 14px rgba(239,68,68,.85);transition:width .35s ease}
   #loadMsg{position:relative;margin-top:14px;font-size:12px;letter-spacing:.22em;color:#cbd5e1;text-transform:uppercase}
   #loadPct{position:relative;margin-top:6px;font-size:11px;letter-spacing:.3em;color:#64748b}
+  #loader .bloodBg{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 60% 45% at 50% 58%,rgba(127,29,29,.28),transparent 70%),radial-gradient(ellipse 35% 25% at 78% 20%,rgba(153,27,27,.16),transparent 70%)}
+  #loader .drip{position:absolute;top:-14px;width:3px;border-radius:3px;background:linear-gradient(180deg,rgba(220,38,38,0),rgba(185,28,28,.95));animation:dripFall linear infinite;pointer-events:none}
+  @keyframes dripFall{0%{transform:translateY(0) scaleY(.4);opacity:0}12%{opacity:1}85%{opacity:1}100%{transform:translateY(105vh) scaleY(1.6);opacity:0}}
   /* ---------- 버튼 공통 ---------- */
   button{background:linear-gradient(90deg,#dc2626,#b91c1c 60%,#7f1d1d);color:#fff;border:none;border-radius:6px;padding:11px 18px;font-size:14px;cursor:pointer;font-weight:700;transition:filter .15s,transform .1s}
   button:hover{filter:brightness(1.25)}
@@ -37,7 +40,7 @@
   input[type=text],select{background:rgba(8,11,15,.88);border:1px solid rgba(156,163,175,.4);color:#e5e7eb;border-radius:6px;padding:11px 12px;font-size:15px}
   input[type=range]{accent-color:#ef4444}
   /* ---------- 메뉴 (실제 3D 병원 배경 위 오버레이) ---------- */
-  #menu{position:fixed;inset:0;z-index:50;overflow-y:auto;background:linear-gradient(90deg,rgba(2,4,6,.88) 0%,rgba(2,4,6,.55) 55%,rgba(2,4,6,.30) 100%),linear-gradient(0deg,rgba(0,0,0,.75) 0%,transparent 40%,transparent 75%,rgba(0,0,0,.5) 100%)}
+  #menu{position:fixed;inset:0;z-index:50;overflow-y:auto;background:linear-gradient(90deg,rgba(0,0,0,.94) 0%,rgba(0,0,0,.78) 52%,rgba(0,0,0,.55) 100%),linear-gradient(0deg,rgba(0,0,0,.92) 0%,rgba(0,0,0,.35) 42%,transparent 72%,rgba(0,0,0,.72) 100%)}
   #menuInner{position:relative;min-height:100%;display:flex;flex-direction:column;justify-content:center;padding:5vh 6vw 4vh;max-width:620px}
   #menuKicker{font-size:11px;letter-spacing:.42em;color:#fca5a5;text-transform:uppercase;margin-bottom:8px;text-shadow:0 1px 8px #000}
   #menu h1{margin:0;font-size:clamp(46px,10vw,96px);line-height:.95;font-weight:900;color:#f3f4f6;text-shadow:0 4px 30px rgba(0,0,0,.95),0 0 60px rgba(220,38,38,.4)}
@@ -130,6 +133,8 @@
 <div id="flashRed"></div>
 
 <div id="loader">
+  <div class="bloodBg"></div>
+  <div id="bloodDrips"></div>
   <div class="vign"></div>
   <div class="flickerLight"></div>
   <div class="kicker">Midnight Hospital</div>
@@ -264,6 +269,17 @@ const lerp = (a,b,t)=>a+(b-a)*t;
 
 // ---------- 로딩 진행 ----------
 let loadPct = 0;
+(function makeBloodDrips(){
+  const wrap=document.getElementById('bloodDrips'); if(!wrap) return;
+  for(let i=0;i<16;i++){
+    const d=document.createElement('div'); d.className='drip';
+    d.style.left=(3+Math.random()*94)+'vw';
+    d.style.height=(26+Math.random()*70)+'px';
+    d.style.animationDuration=(2.6+Math.random()*3.2)+'s';
+    d.style.animationDelay=(-Math.random()*5)+'s';
+    wrap.appendChild(d);
+  }
+})();
 function setLoad(p, msg){
   loadPct=p;
   const bar=$('bar'); if(bar) bar.style.width=p+'%';
@@ -278,6 +294,7 @@ function ensureAudio(){
   try{
     actx = new (window.AudioContext||window.webkitAudioContext)();
     masterGain = actx.createGain(); masterGain.gain.value=0.7; masterGain.connect(actx.destination);
+    droneStart();
   }catch(e){}
 }
 function tone(freq,dur,type='sine',vol=0.2,slideTo=null,when=0){
@@ -301,38 +318,92 @@ function noiseBurst(dur=0.4,vol=0.3,when=0){
   const g=actx.createGain(); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
   src.connect(f).connect(g).connect(masterGain); src.start(t);
 }
+
+// ---------- Three.js 씬 ----------
+let droneNodes=null;
+function droneStart(){
+  if(!actx || droneNodes) return;
+  try{
+    const g=actx.createGain(); g.gain.value=0.0;
+    g.gain.linearRampToValueAtTime(0.05, actx.currentTime+2.5);
+    const f=actx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=220;
+    const o1=actx.createOscillator(); o1.type='sine'; o1.frequency.value=41.2;
+    const o2=actx.createOscillator(); o2.type='sine'; o2.frequency.value=82.4;
+    const o3=actx.createOscillator(); o3.type='triangle'; o3.frequency.value=55;
+    const lfo=actx.createOscillator(); lfo.frequency.value=0.07;
+    const lfoG=actx.createGain(); lfoG.gain.value=0.018;
+    lfo.connect(lfoG); lfoG.connect(g.gain);
+    o1.connect(f); o2.connect(f); o3.connect(f);
+    f.connect(g); g.connect(masterGain);
+    o1.start(); o2.start(); o3.start(); lfo.start();
+    droneNodes={g,o1,o2,o3,lfo};
+  }catch(e){}
+}
+function droneStop(){
+  if(!droneNodes||!actx) return;
+  try{
+    droneNodes.g.gain.linearRampToValueAtTime(0.0, actx.currentTime+0.4);
+    const d=droneNodes; setTimeout(()=>{ try{d.o1.stop();d.o2.stop();d.o3.stop();d.lfo.stop();}catch(e){} },500);
+  }catch(e){}
+  droneNodes=null;
+}
 const sfx = {
-  heartbeat(){ tone(55,0.12,'sine',0.5); tone(48,0.1,'sine',0.35,null,0.16); },
-  whisper(){ noiseBurst(0.7,0.12); tone(1400,0.5,'sine',0.03,700); },
-  creak(){ tone(180+Math.random()*120,0.5,'sawtooth',0.05,90); },
-  scream(){ tone(900,0.7,'sawtooth',0.35,300); tone(1300,0.5,'square',0.2,500,0.05); noiseBurst(0.6,0.4); },
-  elevatorDing(){ tone(880,0.5,'sine',0.25); tone(880,0.5,'sine',0.2,null,0.35); },
-  door(){ noiseBurst(0.8,0.25); tone(120,0.8,'sawtooth',0.12,60); },
-  jumpscare(){ tone(1400,0.9,'sawtooth',0.5,200); tone(200,0.9,'square',0.4,60); noiseBurst(1.0,0.6); },
-  success(){ tone(660,0.15,'sine',0.25); tone(880,0.2,'sine',0.25,null,0.12); tone(1100,0.3,'sine',0.25,null,0.24); },
+  heartbeat(panic=false){
+    tone(58,0.14,'sine',0.65); tone(50,0.11,'sine',0.45,null,0.17);
+    if(panic){ tone(62,0.1,'sine',0.5,null,0.34); noiseBurst(0.08,0.1); }
+  },
+  whisper(){
+    noiseBurst(0.9,0.16);
+    tone(1250+Math.random()*500,0.55,'sine',0.035,620);
+    tone(880+Math.random()*300,0.4,'sine',0.028,440,0.22);
+    noiseBurst(0.5,0.07,0.35);
+  },
+  creak(){
+    const f=170+Math.random()*160;
+    tone(f,0.65,'sawtooth',0.055,f*0.45);
+    tone(f*1.5,0.4,'triangle',0.03,f*0.8,0.08);
+  },
+  scream(){
+    tone(880,0.85,'sawtooth',0.4,240);
+    tone(1320,0.6,'square',0.22,420,0.06);
+    tone(1760,0.4,'sawtooth',0.14,700,0.12);
+    noiseBurst(0.7,0.45);
+  },
+  elevatorDing(){ tone(880,0.55,'sine',0.28); tone(880,0.45,'sine',0.2,null,0.38); tone(1318,0.3,'sine',0.1,null,0.38); },
+  door(){
+    noiseBurst(0.9,0.28);
+    tone(115,0.9,'sawtooth',0.14,52);
+    tone(62,1.1,'sine',0.3,38,0.1);
+  },
+  jumpscare(){
+    tone(1400,1.0,'sawtooth',0.55,180);
+    tone(196,1.0,'square',0.45,55);
+    tone(2630,0.5,'square',0.2,900,0.04);
+    noiseBurst(1.1,0.65);
+    tone(49,1.2,'sine',0.6,30,0.05);
+  },
+  drip(){ tone(1400+Math.random()*500,0.09,'sine',0.12,500); tone(1900,0.05,'sine',0.05,900,0.03); },
+  success(){ tone(660,0.16,'sine',0.25); tone(880,0.2,'sine',0.25,null,0.12); tone(1100,0.32,'sine',0.25,null,0.24); },
   fail(){ tone(300,0.3,'square',0.2,150); },
   dance(){ [523,659,784,1046].forEach((f,i)=>tone(f,0.18,'triangle',0.2,null,i*0.11)); },
   fart(){ tone(160,0.35,'sawtooth',0.3,50); noiseBurst(0.3,0.25); },
   bonk(){ tone(220,0.15,'sine',0.4,80); },
   laugh(){ [0,0.12,0.24,0.4].forEach(w=>tone(600+Math.random()*300,0.1,'square',0.12,400,w)); },
 };
-
-// ---------- Three.js 씬 ----------
 const renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.25;
+renderer.toneMappingExposure = 0.85;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 $('app').appendChild(renderer.domElement);
 
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x030405);
-scene.fog = new THREE.FogExp2(0x060809, 0.038);
-
+scene.fog = new THREE.FogExp2(0x020304, 0.065);
 const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 200);
 camera.position.set(0,1.7,8);
 
@@ -345,7 +416,7 @@ const horrorShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
-    uVignette: { value: 0.55 },
+    uVignette: { value: 0.72 },
     uChroma: { value: 0.0012 },
     uGrain: { value: 0.035 },
     uDesat: { value: 0.12 },
@@ -394,8 +465,8 @@ controls.addEventListener('unlock',()=>{locked=false;});
 renderer.domElement.addEventListener('click',()=>{ if(gameState==='playing' && !locked) controls.lock(); });
 
 // 조명: 어둡고 깜빡이는 공포 분위기
-const ambient = new THREE.AmbientLight(0x334155, 0.35); scene.add(ambient);
-const hemi = new THREE.HemisphereLight(0x64748b, 0x111827, 0.3); scene.add(hemi);
+const ambient = new THREE.AmbientLight(0x1e293b, 0.14); scene.add(ambient);
+const hemi = new THREE.HemisphereLight(0x334155, 0x0a0a0c, 0.12); scene.add(hemi);
 const playerLight = new THREE.PointLight(0xffd9a0, 12, 14, 1.8); scene.add(playerLight);
 const flashlight = new THREE.SpotLight(0xfff2cc, 60, 30, 0.5, 0.45, 1.2); scene.add(flashlight); scene.add(flashlight.target);
 flashlight.castShadow = true;
@@ -480,18 +551,47 @@ function wallTexture(){
     for(let s=0;s<5;s++){ bx+=(Math.random()-0.5)*70; by+=Math.random()*40; g.beginPath(); g.moveTo(x,y); g.lineTo(bx,by); g.stroke(); }
     g.lineWidth=2;
   }
-  // 핏자국 + 핏방울 자국
-  for(let i=0;i<14;i++){
-    const x=Math.random()*S,y=380+Math.random()*520;
-    const gr=g.createRadialGradient(x,y,2,x,y,40+Math.random()*55);
-    gr.addColorStop(0,'rgba(120,10,10,.55)'); gr.addColorStop(1,'rgba(120,10,10,0)');
-    g.fillStyle=gr; g.beginPath(); g.arc(x,y,95,0,7); g.fill();
-    for(let j=0;j<8;j++){
-      g.fillStyle='rgba(120,10,10,.5)';
-      g.beginPath(); g.arc(x+(Math.random()-0.5)*140,y+(Math.random()-0.5)*90,2+Math.random()*5,0,7); g.fill();
+  // 낙서: "도와줘" + "RUN"
+  // 핏줄기 (위에서 아래로 흘러내린 진한 혈흔)
+  for(let i=0;i<9;i++){
+    const x=60+Math.random()*(S-120), y0=140+Math.random()*260, len=220+Math.random()*420;
+    const wdt=6+Math.random()*16;
+    const gr=g.createLinearGradient(0,y0,0,y0+len);
+    gr.addColorStop(0,'rgba(105,4,4,.88)');
+    gr.addColorStop(0.65,'rgba(85,3,3,.72)');
+    gr.addColorStop(1,'rgba(70,2,2,0)');
+    g.fillStyle=gr;
+    g.beginPath();
+    g.moveTo(x-wdt/2,y0);
+    g.lineTo(x+wdt/2,y0);
+    g.lineTo(x+wdt*0.28,y0+len);
+    g.lineTo(x-wdt*0.28,y0+len);
+    g.closePath(); g.fill();
+    g.beginPath(); g.arc(x,y0+len, wdt*0.55, 0, 7); g.fill();
+    for(let j=0;j<10;j++){
+      g.fillStyle=`rgba(115,5,5,${0.35+Math.random()*0.4})`;
+      g.beginPath(); g.arc(x+(Math.random()-0.5)*130, y0+Math.random()*len, 1.5+Math.random()*4, 0, 7); g.fill();
     }
   }
-  // 낙서: "도와줘" + "RUN"
+  // 핏손자국 (벽을 짚은 손)
+  for(let i=0;i<3;i++){
+    const x=120+Math.random()*(S-240), y=300+Math.random()*420, a=(Math.random()-0.5)*0.7;
+    g.save(); g.translate(x,y); g.rotate(a); g.fillStyle='rgba(110,5,5,.78)';
+    g.beginPath(); g.ellipse(0,0,16,22,0,0,7); g.fill();
+    for(let f=0;f<4;f++){
+      const fx=-13+f*9;
+      g.beginPath(); g.ellipse(fx,-30-(f%2)*4,4.5,13,0,0,7); g.fill();
+    }
+    g.beginPath(); g.ellipse(20,-8,4.5,11,-0.7,0,7); g.fill();
+    g.restore();
+  }
+  // 진한 핏웅덩이 자국
+  for(let i=0;i<6;i++){
+    const x=Math.random()*S, y=420+Math.random()*520, r=50+Math.random()*90;
+    const gr=g.createRadialGradient(x,y,2,x,y,r);
+    gr.addColorStop(0,'rgba(100,4,4,.85)'); gr.addColorStop(0.6,'rgba(85,3,3,.5)'); gr.addColorStop(1,'rgba(70,2,2,0)');
+    g.fillStyle=gr; g.beginPath(); g.arc(x,y,r,0,7); g.fill();
+  }
   g.fillStyle='rgba(90,10,10,.85)'; g.font='bold 88px cursive';
   g.save(); g.translate(220,340); g.rotate(-0.06); g.fillText('도와줘...',0,0); g.restore();
   g.font='bold 64px cursive'; g.fillStyle='rgba(70,8,8,.75)';
@@ -541,14 +641,34 @@ function floorTexture(){
   }
   // 얼룩/먼지
   for(let i=0;i<500;i++){ g.fillStyle=`rgba(20,22,25,${Math.random()*0.28})`; g.beginPath(); g.arc(Math.random()*S,Math.random()*S,3+Math.random()*38,0,7); g.fill(); }
-  // 핏자국 (바닥)
-  for(let i=0;i<8;i++){
-    const x=Math.random()*S,y=Math.random()*S;
-    const gr=g.createRadialGradient(x,y,2,x,y,30+Math.random()*50);
-    gr.addColorStop(0,'rgba(110,8,8,.6)'); gr.addColorStop(1,'rgba(110,8,8,0)');
-    g.fillStyle=gr; g.beginPath(); g.arc(x,y,80,0,7); g.fill();
-  }
   // 발자국
+  // 피웅덩이 (진하고 넓게)
+  for(let i=0;i<7;i++){
+    const x=80+Math.random()*(S-160), y=80+Math.random()*(S-160), r=55+Math.random()*110;
+    const gr=g.createRadialGradient(x,y,3,x,y,r);
+    gr.addColorStop(0,'rgba(96,3,3,.92)');
+    gr.addColorStop(0.55,'rgba(80,2,2,.75)');
+    gr.addColorStop(1,'rgba(65,2,2,0)');
+    g.fillStyle=gr;
+    g.beginPath();
+    for(let a=0;a<=Math.PI*2+0.1;a+=0.5){
+      const rr=r*(0.72+Math.random()*0.45);
+      const px=x+Math.cos(a)*rr, py=y+Math.sin(a)*rr*0.78;
+      if(a===0) g.moveTo(px,py); else g.lineTo(px,py);
+    }
+    g.closePath(); g.fill();
+    for(let j=0;j<14;j++){
+      g.fillStyle=`rgba(105,4,4,${0.4+Math.random()*0.45})`;
+      g.beginPath(); g.arc(x+(Math.random()-0.5)*r*2.2, y+(Math.random()-0.5)*r*1.7, 1.5+Math.random()*5, 0, 7); g.fill();
+    }
+  }
+  // 핏발자국 (웅덩이에서 이어지는 발자국)
+  g.fillStyle='rgba(95,4,4,.62)';
+  for(let i=0;i<16;i++){
+    const x=140+i*44+Math.sin(i*1.3)*10, y=180+i*30+(i%2?12:-12);
+    g.save(); g.translate(x,y); g.rotate(0.55+Math.sin(i*0.6)*0.12);
+    g.beginPath(); g.ellipse(0,0,8,15,0,0,7); g.fill(); g.restore();
+  }
   g.fillStyle='rgba(40,30,25,.35)';
   for(let i=0;i<22;i++){
     const x=100+i*36+Math.sin(i)*14, y=300+i*18+(i%2?10:-10);
@@ -1906,6 +2026,7 @@ function horrorDirector(dt){
   // 심장박동 (근접 공포)
   const nightmareDistNow = (nightmareActive&&nightmareAI)?nightmareDist():999;
   const heartRate = nightmareActive ? clamp(2.2 - (12-nightmareDistNow)*0.12, 0.45, 2.2) : (2.2/diffMul);
+  if(horrorT>heartRate){ horrorT=0; const panic = nightmareActive && nightmareDistNow<8; sfx.heartbeat(panic); if(panic) setTimeout(()=>sfx.heartbeat(true),200); }
   if(horrorT>heartRate){ horrorT=0; sfx.heartbeat(); if(nightmareActive&&nightmareDistNow<6) setTimeout(()=>sfx.heartbeat(),220); }
   // 가끔 속삭임/삐걱
   if(!nightmareActive){
@@ -2025,15 +2146,14 @@ function animate(){
       roomState.players.forEach(p=>{ if(p.id!==myId && !peers.has(p.id)) offerTo(p.id); });
     }
   } else {
-    // 메뉴 배경: 실제 병원 3D 장면 — 엘리베이터 쪽을 향한 느린 팬/줌 (AI 이미지 아님)
-    const mt = t*0.06;
-    const mx = Math.sin(mt)*3.2;
-    const mz = 7.5 + Math.cos(mt*0.7)*1.2;
-    camera.position.set(mx, 2.1+Math.sin(t*0.23)*0.18, mz);
-    camera.lookAt(Math.sin(mt*0.8)*1.5, 1.9, -12);
-    camera.fov = 62 + Math.sin(t*0.11)*4;
-    camera.updateProjectionMatrix();
-    playerLight.position.set(0,3,0);
+    // 메뉴 배경: 엘리베이터를 정면으로 보는 고정 카메라 + 미세 흔들림 (실제 게임 장면)
+    const sway = Math.sin(t*0.35)*0.12 + Math.sin(t*0.9)*0.03;
+    camera.position.set(sway, 1.65+Math.sin(t*0.5)*0.05, 3.2);
+    camera.lookAt(Math.sin(t*0.18)*0.6, 1.9, -12.5);
+    if(camera.fov!==58){ camera.fov=58; camera.updateProjectionMatrix(); }
+    playerLight.position.set(0,2.4,-2);
+    playerLight.intensity = 7;
+    flashlight.intensity = 0;
   }
 
   // 아바타 부드러운 추격 + 애니메이션
@@ -2052,6 +2172,9 @@ function animate(){
   const danger = nightmareActive ? clamp(1-(nd-1)/11,0,1) : 0;
   const lowSanity = nightmareActive ? clamp((45-sanity)/45,0,1) : 0;
   u.uChroma.value = 0.0012 + danger*0.004 + lowSanity*0.003 + camShake*0.002;
+  u.uVignette.value = 0.72 + danger*0.22 + (introActive?0.18:0) + (gameState==='menu'?0.12:0);
+  u.uGrain.value = 0.055 + danger*0.07 + lowSanity*0.05 + (gameState==='menu'?0.02:0);
+  u.uDesat.value = 0.22 + danger*0.3 + (gameState==='menu'?0.1:0);
   u.uRedPulse.value = danger*0.55;
   u.uVignette.value = 0.55 + danger*0.25 + (introActive?0.2:0);
   u.uGrain.value = 0.035 + danger*0.05 + lowSanity*0.04;
