@@ -1,0 +1,16 @@
+{
+  "name": "scary-hospital",
+  "version": "1.0.0",
+  "description": "개무서운 고퀄리티 병원 공포 멀티플레이 게임 (최대 30명)",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "ws": "^8.17.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

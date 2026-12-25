@@ -1,0 +1,1004 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<title>심야병원: 엘리베이터의 저주 — 개무서운 공포게임</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>"/>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#050607;color:#e5e7eb;font-family:system-ui,-apple-system,'Malgun Gothic',sans-serif;overflow:hidden}
+  #app{position:fixed;inset:0}
+  canvas{display:block}
+  .hidden{display:none!important}
+  /* ---------- 로딩 ---------- */
+  #loader{position:fixed;inset:0;background:#050607;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;z-index:100}
+  #loader h1{font-size:34px;letter-spacing:2px;color:#f87171;margin:0;text-shadow:0 0 24px rgba(220,38,38,.7)}
+  #loader .sub{color:#9ca3af;font-size:14px}
+  #barWrap{width:min(420px,80vw);height:10px;background:#1f2937;border-radius:6px;overflow:hidden}
+  #bar{height:100%;width:0%;background:linear-gradient(90deg,#7f1d1d,#ef4444);transition:width .2s}
+  #loadMsg{color:#fca5a5;font-size:13px}
+  /* ---------- 메뉴 ---------- */
+  #menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(ellipse at center,#111827 0%,#050607 70%);z-index:50;padding:20px;text-align:center;overflow-y:auto}
+  #menu h1{font-size:clamp(28px,6vw,52px);color:#f87171;margin:0;text-shadow:0 0 30px rgba(220,38,38,.8);letter-spacing:2px}
+  #menu .tag{color:#9ca3af;font-size:15px}
+  .card{background:rgba(17,24,39,.92);border:1px solid #374151;border-radius:14px;padding:16px;width:min(440px,92vw);text-align:left}
+  .card h3{margin:0 0 10px;color:#fca5a5;font-size:15px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+  input[type=text],select{background:#111827;border:1px solid #4b5563;color:#e5e7eb;border-radius:8px;padding:9px 10px;font-size:14px}
+  input[type=text]{flex:1;min-width:120px}
+  button{background:#7f1d1d;color:#fff;border:1px solid #991b1b;border-radius:8px;padding:9px 14px;font-size:14px;cursor:pointer;font-weight:600}
+  button:hover{background:#991b1b}
+  button.ghost{background:#1f2937;border-color:#4b5563}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .err{color:#f87171;font-size:13px;min-height:18px}
+  .hint{color:#6b7280;font-size:12px;line-height:1.5}
+  input[type=range]{accent-color:#ef4444}
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+  #topbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:10px 12px;gap:8px}
+  .pill{background:rgba(3,7,18,.78);border:1px solid rgba(239,68,68,.4);border-radius:10px;padding:7px 11px;font-size:13px;backdrop-filter:blur(4px)}
+  #questPanel{position:absolute;top:64px;left:12px;max-width:300px}
+  #questPanel h4{margin:0 0 6px;color:#fca5a5;font-size:13px}
+  #questPanel li{font-size:13px;margin:3px 0;color:#d1d5db}
+  #questPanel li.done{color:#6b7280;text-decoration:line-through}
+  #questPanel li.next{color:#fde68a;font-weight:700}
+  #chatPanel{position:absolute;right:12px;bottom:12px;width:min(340px,44vw);pointer-events:auto;display:flex;flex-direction:column;gap:6px}
+  #chatLog{background:rgba(3,7,18,.72);border:1px solid #374151;border-radius:10px;padding:8px;height:170px;overflow-y:auto;font-size:13px;line-height:1.45}
+  #chatLog .sys{color:#f87171}
+  #chatLog .nm{font-weight:700}
+  #chatRow{display:flex;gap:6px}
+  #chatRow input{flex:1}
+  #crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 6px #000}
+  #interact{position:absolute;left:50%;top:58%;transform:translateX(-50%);background:rgba(127,29,29,.9);color:#fff;padding:8px 14px;border-radius:8px;font-size:14px;font-weight:700}
+  #danceBar{position:absolute;bottom:12px;left:12px;pointer-events:auto;display:flex;gap:5px;flex-wrap:wrap;max-width:46vw}
+  #danceBar button{padding:7px 9px;font-size:12px;background:rgba(31,41,55,.9)}
+  #voiceBar{position:absolute;bottom:64px;left:12px;pointer-events:auto;background:rgba(3,7,18,.78);border:1px solid #374151;border-radius:10px;padding:8px 10px;font-size:12px;max-width:280px}
+  #voiceBar label{display:block;margin:4px 0;color:#d1d5db}
+  #settingsBtn{pointer-events:auto}
+  #boardOverlay{position:fixed;inset:0;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px}
+  #boardCard{background:#14532d;border:6px solid #78350f;border-radius:8px;max-width:640px;width:100%;max-height:86vh;overflow-y:auto;padding:20px 22px;color:#fef9c3;font-family:'Comic Sans MS',cursive,sans-serif}
+  #boardCard h2{margin:0 0 10px;color:#fff;text-align:center}
+  #boardCard li{margin:5px 0;font-size:15px}
+  #boardCard .rank{color:#fde68a}
+  #toast{position:fixed;left:50%;top:18%;transform:translateX(-50%);background:rgba(127,29,29,.95);color:#fff;padding:12px 20px;border-radius:12px;font-size:17px;font-weight:800;z-index:70;box-shadow:0 0 30px rgba(220,38,38,.7);text-align:center;max-width:88vw}
+  #jumpscare{position:fixed;inset:0;background:#000;z-index:90;display:none;align-items:center;justify-content:center;font-size:clamp(120px,30vw,320px)}
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:5;background:radial-gradient(ellipse at center,transparent 52%,rgba(0,0,0,.75) 100%)}
+  #flashRed{position:fixed;inset:0;pointer-events:none;z-index:6;background:radial-gradient(ellipse at center,transparent 40%,rgba(185,28,28,.55) 100%);opacity:0;transition:opacity .15s}
+  @media (max-width:700px){
+    #chatPanel{width:calc(100vw - 24px);bottom:110px}
+    #chatLog{height:110px}
+    #questPanel{max-width:200px;font-size:12px}
+    #voiceBar{bottom:190px}
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="vignette"></div>
+<div id="flashRed"></div>
+
+<div id="loader">
+  <h1>🏥 심야병원</h1>
+  <div class="sub">엘리베이터의 저주 — 개무서운 공포게임</div>
+  <div id="barWrap"><div id="bar"></div></div>
+  <div id="loadMsg">병원 문을 여는 중...</div>
+</div>
+
+<div id="menu" class="hidden">
+  <h1>🏥 심야병원</h1>
+  <div class="tag">엘리베이터의 저주 · 최대 30명 멀티 공포게임</div>
+  <div class="card">
+    <h3>👤 플레이어</h3>
+    <div class="row"><input id="nameInput" type="text" maxlength="16" placeholder="이름 (예: 김민준)" value=""/></div>
+    <div class="row"><span style="font-size:13px;color:#9ca3af">내 색상</span><input id="colorInput" type="color" value="#7dd3fc" style="width:44px;height:34px;background:none;border:1px solid #4b5563;border-radius:8px"/></div>
+  </div>
+  <div class="card">
+    <h3>🌐 멀티플레이</h3>
+    <div class="row"><label style="font-size:13px;color:#9ca3af">방 최대 인원 (방장 선택)</label>
+      <select id="maxPlayers"><option>2</option><option>4</option><option>6</option><option>8</option><option selected>10</option><option>15</option><option>20</option><option>30</option></select><span style="font-size:12px;color:#6b7280">명 (최대 30)</span></div>
+    <div class="row"><button id="createBtn">방 만들기</button><input id="codeInput" type="text" maxlength="5" placeholder="방 코드" style="text-transform:uppercase;flex:0 0 110px"/><button id="joinBtn" class="ghost">참가</button></div>
+    <div class="err" id="menuErr"></div>
+    <div class="hint">방을 만들면 <b style="color:#fca5a5">부서진 병원 대기실</b>로 이동해. 칠판에 게임 방법과 순위가 적혀 있어 (확대 가능). 방장이 시작하면 모두 <b style="color:#fca5a5">엘리베이터로 끌려가는</b> 시나리오 시작!</div>
+  </div>
+  <div class="card">
+    <h3>🧍 싱글플레이</h3>
+    <div class="row"><label style="font-size:13px;color:#9ca3af">난이도</label>
+      <select id="diffSelect"><option value="0">쉬움 😊</option><option value="1" selected>보통 😨</option><option value="2">어려움 😱</option><option value="3">악몽 💀</option></select></div>
+    <div class="row"><button id="singleBtn" class="ghost">싱글 시작 (봇 퀘스트)</button></div>
+    <div class="hint">혼자서도 퀘스트를 깨며 탈출할 수 있어. 난이도가 높을수록 더 무서워!</div>
+  </div>
+  <div class="card">
+    <h3>🎤 음성채팅 설정</h3>
+    <div class="row"><label style="font-size:13px;color:#9ca3af">마이크 볼륨</label><input id="micVol" type="range" min="0" max="200" value="100"/><span id="micVolVal" style="font-size:12px">100%</span></div>
+    <div class="row"><label style="font-size:13px;color:#9ca3af">목소리 변조</label>
+      <select id="voiceFx"><option value="0">없음 (원본)</option><option value="robot">로봇 🤖</option><option value="deep">악마 👹</option><option value="high">요정 🧚</option><option value="ghost">유령 👻</option></select></div>
+    <div class="hint">참가자별 마이크 소리 볼륨은 게임 중 설정(⚙️)에서 개인별로 조절할 수 있어. 음성채팅은 WebRTC P2P라 브라우저 마이크 권한이 필요해.</div>
+  </div>
+  <div class="hint">조작: WASD 이동 · 마우스 시점 · Shift 달리기 · E 상호작용 · F1~F9 춤/웃긴 동작 · Enter 채팅</div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="pill" id="roomPill">방: ----</div>
+    <div class="pill" id="playerPill">0명</div>
+  </div>
+  <div id="questPanel" class="pill">
+    <h4>📋 퀘스트</h4>
+    <ul id="questList" style="margin:0;padding-left:16px"></ul>
+    <div id="objLine" style="font-size:12px;color:#fde68a;margin-top:6px"></div>
+  </div>
+  <div id="crosshair"></div>
+  <div id="interact" class="hidden">E</div>
+  <div id="danceBar"></div>
+  <div id="voiceBar" class="hidden">
+    <div style="color:#fca5a5;font-weight:700;margin-bottom:4px">🎤 음성 설정</div>
+    <label>내 마이크 볼륨 <input id="myMicVol" type="range" min="0" max="200" value="100" style="vertical-align:middle"/> <span id="myMicVolVal">100%</span></label>
+    <label>목소리 변조 <select id="myVoiceFx"><option value="0">없음</option><option value="robot">로봇</option><option value="deep">악마</option><option value="high">요정</option><option value="ghost">유령</option></select></label>
+    <div id="peerVols"></div>
+    <button id="voiceClose" class="ghost" style="margin-top:6px;padding:5px 10px;font-size:12px">닫기</button>
+  </div>
+  <div id="chatPanel">
+    <div id="chatLog"></div>
+    <div id="chatRow">
+      <input id="chatInput" type="text" maxlength="200" placeholder="채팅 입력 (Enter)"/>
+      <button id="chatSend">전송</button>
+      <button id="settingsBtn" class="ghost" title="음성 설정">⚙️</button>
+      <button id="boardBtn" class="ghost" title="칠판 보기">📋</button>
+    </div>
+  </div>
+</div>
+
+<div id="boardOverlay" class="hidden">
+  <div id="boardCard">
+    <h2>📋 병원 칠판</h2>
+    <div id="boardContent"></div>
+    <div style="text-align:center;margin-top:14px"><button id="boardClose">닫기 (Esc)</button></div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+<div id="jumpscare">👻</div>
+
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp = (a,b,t)=>a+(b-a)*t;
+
+// ---------- 로딩 진행 ----------
+let loadPct = 0;
+function setLoad(p, msg){ loadPct=p; $('bar').style.width=p+'%'; if(msg) $('loadMsg').textContent=msg; }
+
+// ---------- 사운드 (WebAudio 절차적 공포 효과) ----------
+let actx=null, masterGain=null;
+function ensureAudio(){
+  if(actx) { if(actx.state==='suspended') actx.resume(); return; }
+  try{
+    actx = new (window.AudioContext||window.webkitAudioContext)();
+    masterGain = actx.createGain(); masterGain.gain.value=0.7; masterGain.connect(actx.destination);
+  }catch(e){}
+}
+function tone(freq,dur,type='sine',vol=0.2,slideTo=null,when=0){
+  if(!actx) return;
+  const t=actx.currentTime+when;
+  const o=actx.createOscillator(), g=actx.createGain();
+  o.type=type; o.frequency.setValueAtTime(freq,t);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(g).connect(masterGain); o.start(t); o.stop(t+dur+0.05);
+}
+function noiseBurst(dur=0.4,vol=0.3,when=0){
+  if(!actx) return;
+  const t=actx.currentTime+when;
+  const len=Math.floor(actx.sampleRate*dur);
+  const buf=actx.createBuffer(1,len,actx.sampleRate);
+  const d=buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+  const src=actx.createBufferSource(); src.buffer=buf;
+  const f=actx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=900+Math.random()*800;
+  const g=actx.createGain(); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  src.connect(f).connect(g).connect(masterGain); src.start(t);
+}
+const sfx = {
+  heartbeat(){ tone(55,0.12,'sine',0.5); tone(48,0.1,'sine',0.35,null,0.16); },
+  whisper(){ noiseBurst(0.7,0.12); tone(1400,0.5,'sine',0.03,700); },
+  creak(){ tone(180+Math.random()*120,0.5,'sawtooth',0.05,90); },
+  scream(){ tone(900,0.7,'sawtooth',0.35,300); tone(1300,0.5,'square',0.2,500,0.05); noiseBurst(0.6,0.4); },
+  elevatorDing(){ tone(880,0.5,'sine',0.25); tone(880,0.5,'sine',0.2,null,0.35); },
+  door(){ noiseBurst(0.8,0.25); tone(120,0.8,'sawtooth',0.12,60); },
+  jumpscare(){ tone(1400,0.9,'sawtooth',0.5,200); tone(200,0.9,'square',0.4,60); noiseBurst(1.0,0.6); },
+  success(){ tone(660,0.15,'sine',0.25); tone(880,0.2,'sine',0.25,null,0.12); tone(1100,0.3,'sine',0.25,null,0.24); },
+  fail(){ tone(300,0.3,'square',0.2,150); },
+  dance(){ [523,659,784,1046].forEach((f,i)=>tone(f,0.18,'triangle',0.2,null,i*0.11)); },
+  fart(){ tone(160,0.35,'sawtooth',0.3,50); noiseBurst(0.3,0.25); },
+  bonk(){ tone(220,0.15,'sine',0.4,80); },
+  laugh(){ [0,0.12,0.24,0.4].forEach(w=>tone(600+Math.random()*300,0.1,'square',0.12,400,w)); },
+};
+
+// ---------- Three.js 씬 ----------
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+$('app').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x030405);
+scene.fog = new THREE.FogExp2(0x050607, 0.055);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 200);
+camera.position.set(0,1.7,8);
+
+const controls = new PointerLockControls(camera, renderer.domElement);
+let locked=false;
+controls.addEventListener('lock',()=>{locked=true;});
+controls.addEventListener('unlock',()=>{locked=false;});
+renderer.domElement.addEventListener('click',()=>{ if(gameState==='playing' && !locked) controls.lock(); });
+
+// 조명: 어둡고 깜빡이는 공포 분위기
+const ambient = new THREE.AmbientLight(0x334155, 0.35); scene.add(ambient);
+const hemi = new THREE.HemisphereLight(0x64748b, 0x111827, 0.3); scene.add(hemi);
+const playerLight = new THREE.PointLight(0xffd9a0, 12, 14, 1.8); scene.add(playerLight);
+const flashlight = new THREE.SpotLight(0xfff2cc, 60, 30, 0.5, 0.45, 1.2); scene.add(flashlight); scene.add(flashlight.target);
+
+const flickerLights = [];
+function addLight(x,y,z,color=0x93c5fd,intensity=8,dist=16){
+  const l=new THREE.PointLight(color,intensity,dist,1.8); l.position.set(x,y,z); scene.add(l);
+  flickerLights.push({l,base:intensity,phase:Math.random()*10});
+  return l;
+}
+
+// 텍스처: 캔버스로 만든 부서진 병원 벽/칠판
+function wallTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=512;
+  const g=c.getContext('2d');
+  g.fillStyle='#9aa5a1'; g.fillRect(0,0,512,512);
+  g.fillStyle='#7d8a86'; g.fillRect(0,380,512,132); // 하단 타일
+  g.strokeStyle='rgba(60,70,66,.5)'; g.lineWidth=2;
+  for(let y=380;y<512;y+=33){ g.beginPath(); g.moveTo(0,y); g.lineTo(512,y); g.stroke(); }
+  for(let x=0;x<512;x+=64){ g.beginPath(); g.moveTo(x,380); g.lineTo(x,512); g.stroke(); }
+  // 얼룩/균열
+  for(let i=0;i<260;i++){
+    g.fillStyle=`rgba(${40+Math.random()*40|0},${45+Math.random()*35|0},${40+Math.random()*30|0},${Math.random()*0.22})`;
+    g.beginPath(); g.arc(Math.random()*512,Math.random()*512,4+Math.random()*36,0,7); g.fill();
+  }
+  g.strokeStyle='rgba(30,32,30,.75)'; g.lineWidth=1.5;
+  for(let i=0;i<14;i++){
+    let x=Math.random()*512,y=Math.random()*512; g.beginPath(); g.moveTo(x,y);
+    for(let s=0;s<8;s++){ x+=(Math.random()-0.5)*60; y+=Math.random()*40; g.lineTo(x,y); }
+    g.stroke();
+  }
+  // 핏자국
+  for(let i=0;i<10;i++){
+    const x=Math.random()*512,y=200+Math.random()*260;
+    const gr=g.createRadialGradient(x,y,2,x,y,26+Math.random()*30);
+    gr.addColorStop(0,'rgba(120,10,10,.55)'); gr.addColorStop(1,'rgba(120,10,10,0)');
+    g.fillStyle=gr; g.beginPath(); g.arc(x,y,56,0,7); g.fill();
+  }
+  // 낙서: "도와줘"
+  g.fillStyle='rgba(90,10,10,.8)'; g.font='bold 44px cursive';
+  g.save(); g.translate(120,180); g.rotate(-0.06); g.fillText('도와줘...',0,0); g.restore();
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace; return t;
+}
+function floorTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=512;
+  const g=c.getContext('2d');
+  g.fillStyle='#6b7280'; g.fillRect(0,0,512,512);
+  g.strokeStyle='rgba(30,35,40,.6)'; g.lineWidth=3;
+  for(let i=0;i<=512;i+=128){ g.beginPath(); g.moveTo(i,0); g.lineTo(i,512); g.stroke(); g.beginPath(); g.moveTo(0,i); g.lineTo(512,i); g.stroke(); }
+  for(let i=0;i<200;i++){ g.fillStyle=`rgba(20,22,25,${Math.random()*0.25})`; g.beginPath(); g.arc(Math.random()*512,Math.random()*512,3+Math.random()*24,0,7); g.fill(); }
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(6,6); t.colorSpace=THREE.SRGBColorSpace; return t;
+}
+function boardTexture(){
+  const c=document.createElement('canvas'); c.width=1024; c.height=640;
+  const g=c.getContext('2d');
+  g.fillStyle='#14532d'; g.fillRect(0,0,1024,640);
+  g.fillStyle='rgba(255,255,255,.06)';
+  for(let i=0;i<40;i++) g.fillRect(Math.random()*1024,Math.random()*640,60+Math.random()*140,8+Math.random()*20);
+  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; return tex;
+}
+const boardTex = boardTexture();
+const boardCanvas = boardTex.image;
+
+function drawBoard(lines){
+  const g=boardCanvas.getContext('2d');
+  g.fillStyle='#14532d'; g.fillRect(0,0,1024,640);
+  g.fillStyle='rgba(255,255,255,.05)';
+  for(let i=0;i<30;i++) g.fillRect(Math.random()*1024,Math.random()*640,50+Math.random()*120,6+Math.random()*16);
+  g.fillStyle='#fef9c3'; g.textAlign='center';
+  g.font='bold 52px "Comic Sans MS", cursive';
+  g.fillText('🏥 병원 칠판',512,70);
+  g.font='30px "Comic Sans MS", cursive'; g.textAlign='left';
+  lines.forEach((ln,i)=>{ g.fillStyle=ln.color||'#fef9c3'; g.fillText(ln.text,50,140+i*44); });
+  boardTex.needsUpdate=true;
+}
+
+// ---------- 병원 맵 구축 ----------
+const colliders=[]; // {x,z,r} 원형 충돌
+function box(x,y,z,w,h,d,mat,ry=0){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+  m.position.set(x,y,z); m.rotation.y=ry; m.castShadow=true; m.receiveShadow=true;
+  scene.add(m); return m;
+}
+function wall(x,z,w,d,ry=0){
+  const mat=new THREE.MeshStandardMaterial({map:wallTexture(),roughness:0.95});
+  const m=box(x,2.5,z,w,5,d,mat,ry);
+  // 충돌 근사: 긴 변 기준 원형들
+  const len=Math.max(w,d);
+  const steps=Math.max(1,Math.round(len/1.2));
+  for(let i=0;i<=steps;i++){
+    const t=-len/2+len*i/steps;
+    const lx=Math.cos(ry)*t, lz=-Math.sin(ry)*t;
+    colliders.push({x:x+lx,z:z+lz,r:0.75});
+  }
+  return m;
+}
+function buildHospital(){
+  const wallMat=()=>new THREE.MeshStandardMaterial({map:wallTexture(),roughness:0.95});
+  // 바닥
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({map:floorTexture(),roughness:0.9}));
+  floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
+  // 천장
+  const ceil=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({color:0x4b5563,roughness:1}));
+  ceil.rotation.x=Math.PI/2; ceil.position.y=5; scene.add(ceil);
+
+  // 대기실 (중앙) + 복도 구조
+  wall(0,-14,32,0.6);            // 북벽
+  wall(0,14,32,0.6);             // 남벽 (뒤)
+  wall(-16,0,0.6,28);            // 서벽
+  wall(16,0,0.6,28);             // 동벽
+  // 내부 칸막이: 대기실 / 복도 / 엘리베이터 홀
+  wall(-6,-4,0.5,12);            // 칸막이1 (문을 남겨둠: z -10..2 중 일부만)
+  wall(6,-4,0.5,12);
+  wall(0,-9.5,12,0.5);           // 수술실 벽 일부
+  // 엘리베이터 홀 (북쪽)
+  wall(-4,-11,8,0.5); wall(4,-11,8,0.5);
+  // 침대들 (대기실)
+  const bedMat=new THREE.MeshStandardMaterial({color:0x9ca3af,roughness:0.8});
+  const sheetMat=new THREE.MeshStandardMaterial({color:0xd1d5db,roughness:1});
+  const bloodMat=new THREE.MeshStandardMaterial({color:0x7f1d1d,roughness:0.6});
+  [[-10,6],[-10,0],[10,6],[10,0],[-10,-6],[10,-6]].forEach(([x,z],i)=>{
+    const b=box(x,0.45,z,1.1,0.5,2.4,bedMat); colliders.push({x,z,r:1.3});
+    box(x,0.78,z,1.0,0.12,2.3, i%2?bloodMat:sheetMat);
+    box(x,1.05,z-1.1,1.1,0.9,0.12,bedMat);
+    // 넘어진 휠체어
+    if(i===1){
+      const w=new THREE.Group();
+      const seat=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.08,0.7),new THREE.MeshStandardMaterial({color:0x374151,metalness:0.6,roughness:0.4}));
+      w.add(seat);
+      [-0.4,0.4].forEach(dx=>{ const wheel=new THREE.Mesh(new THREE.TorusGeometry(0.32,0.04,8,20),new THREE.MeshStandardMaterial({color:0x9ca3af,metalness:0.8})); wheel.position.set(dx,0.1,0); wheel.rotation.y=Math.PI/2; w.add(wheel); });
+      w.position.set(x+2.2,0.5,z+1.5); w.rotation.set(0.4,0.8,1.9); scene.add(w);
+      colliders.push({x:x+2.2,z:z+1.5,r:0.8});
+    }
+  });
+  // 부서진 의자/쓰레기
+  for(let i=0;i<16;i++){
+    const x=-13+Math.random()*26, z=-11+Math.random()*22;
+    box(x,0.12,z,0.5+Math.random()*0.7,0.24,0.4+Math.random()*0.5,new THREE.MeshStandardMaterial({color:0x6b7280,roughness:1}),Math.random()*3);
+  }
+  // 무너진 천장 조각
+  for(let i=0;i<8;i++) box(-12+Math.random()*24,0.25,-10+Math.random()*20,1.2,0.5,1.2,new THREE.MeshStandardMaterial({color:0x9ca3af,roughness:1}),Math.random()*3);
+  // 칠판 (대기실 북벽) — 게임 방법 + 순위
+  const board=new THREE.Mesh(new THREE.PlaneGeometry(7,4.4),new THREE.MeshStandardMaterial({map:boardTex,roughness:0.9}));
+  board.position.set(0,2.6,-13.65); scene.add(board);
+  const frame=box(0,2.6,-13.75,7.4,4.8,0.15,new THREE.MeshStandardMaterial({color:0x78350f,roughness:0.8}));
+  frame.castShadow=false;
+  // 엘리베이터 (북쪽 홀)
+  const elevMat=new THREE.MeshStandardMaterial({color:0x9ca3af,metalness:0.85,roughness:0.35});
+  box(-1.6,2.2,-13.4,1.5,4.4,0.25,elevMat); // 왼쪽 문
+  box(1.6,2.2,-13.4,1.5,4.4,0.25,elevMat);  // 오른쪽 문
+  box(0,4.6,-13.4,4.8,0.7,0.3,elevMat);
+  const elevLight=new THREE.PointLight(0xfbbf24,0,8,1.5); elevLight.position.set(0,4.2,-12.5); scene.add(elevLight);
+  window.__elevLight=elevLight;
+  // 붉은 십자가 표지
+  const crossMat=new THREE.MeshStandardMaterial({color:0xdc2626,emissive:0x7f1d1d,emissiveIntensity:0.6});
+  box(0,3.6,-13.2,0.35,1.1,0.08,crossMat); box(0,3.6,-13.2,1.1,0.35,0.08,crossMat);
+  // 조명 배치
+  addLight(-8,4.2,6,0x93c5fd,9); addLight(8,4.2,6,0x93c5fd,9);
+  addLight(0,4.2,-6,0xfca5a5,7); addLight(-10,4.2,-10,0x93c5fd,6);
+  addLight(10,4.2,-10,0x93c5fd,6); addLight(0,4.2,10,0x93c5fd,7);
+  // 수술실 조명 (깜빡임 심함)
+  addLight(0,4.0,-12,0xffffff,10);
+}
+buildHospital();
+
+// ---------- 플레이어 아바타 ----------
+const avatars=new Map(); // id -> {group, parts, target:{x,z,ry}, dance, speakT}
+function makeAvatar(name,color,isMe=false){
+  const g=new THREE.Group();
+  const mat=new THREE.MeshStandardMaterial({color:new THREE.Color(color),roughness:0.7});
+  const skin=new THREE.MeshStandardMaterial({color:0xf5c99b,roughness:0.8});
+  const body=new THREE.Mesh(new THREE.CapsuleGeometry(0.32,0.7,4,10),mat);
+  body.position.y=1.05; body.castShadow=true; g.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.27,16,12),skin);
+  head.position.y=1.78; head.castShadow=true; g.add(head);
+  // 눈 (공포)
+  const eyeMat=new THREE.MeshBasicMaterial({color:0x111111});
+  [-0.09,0.09].forEach(dx=>{ const e=new THREE.Mesh(new THREE.SphereGeometry(0.035,8,8),eyeMat); e.position.set(dx,1.82,0.24); g.add(e); });
+  const mouth=new THREE.Mesh(new THREE.TorusGeometry(0.08,0.018,6,12,Math.PI),eyeMat);
+  mouth.position.set(0,1.68,0.25); mouth.rotation.x=0.2; mouth.rotation.z=Math.PI; g.add(mouth);
+  const armL=new THREE.Mesh(new THREE.CapsuleGeometry(0.09,0.5,3,8),mat); armL.position.set(-0.45,1.25,0); armL.castShadow=true; g.add(armL);
+  const armR=armL.clone(); armR.position.x=0.45; g.add(armR);
+  const legL=new THREE.Mesh(new THREE.CapsuleGeometry(0.11,0.45,3,8),new THREE.MeshStandardMaterial({color:0x1f2937})); legL.position.set(-0.16,0.35,0); g.add(legL);
+  const legR=legL.clone(); legR.position.x=0.16; g.add(legR);
+  // 이름표
+  const c=document.createElement('canvas'); c.width=256; c.height=64;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle='rgba(0,0,0,.55)'; ctx.beginPath(); ctx.roundRect(8,8,240,48,12); ctx.fill();
+  ctx.fillStyle=isMe?'#fde68a':'#ffffff'; ctx.font='bold 30px sans-serif'; ctx.textAlign='center';
+  ctx.fillText(name,128,44);
+  const tex=new THREE.CanvasTexture(c);
+  const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));
+  spr.scale.set(1.6,0.4,1); spr.position.y=2.35; g.add(spr);
+  scene.add(g);
+  return {group:g,body,head,armL,armR,legL,legR,spr,
+    target:{x:0,z:0,ry:0}, dance:0, danceT:0, speakT:0, bobPhase:Math.random()*6};
+}
+function removeAvatar(id){
+  const a=avatars.get(id); if(!a) return;
+  scene.remove(a.group); avatars.delete(id);
+}
+
+// 춤/웃긴 동작 애니메이션 (F1~F9)
+const DANCES=['없음','🕺 디스코','🤖 로봇춤','🌀 빙글빙글','🐸 개구리춤','👻 유령춤','🥴 취한춤','💩 방귀춤','🙃 뒤집기'];
+function animateAvatar(a,dt,t){
+  const g=a.group;
+  const speed=Math.hypot(g.position.x-a.target.x,g.position.z-a.target.z);
+  const moving=speed>0.05;
+  a.bobPhase+=dt*(moving?9:2);
+  const bob=moving?Math.abs(Math.sin(a.bobPhase))*0.08:Math.sin(a.bobPhase)*0.015;
+  a.danceT+=dt;
+  let ax=0,az=0,ay=0,armLx=0,armRx=0,armLz=0.15,armRz=-0.15,legLx=0,legRx=0,hy=1.78;
+  if(a.dance>0){
+    const d=a.dance, tt=a.danceT;
+    if(d===1){ ay=Math.sin(tt*6)*0.5; armLx=Math.sin(tt*6)*1.2-0.6; armRx=Math.cos(tt*6)*1.2-0.6; hy=1.78+Math.abs(Math.sin(tt*6))*0.12; }
+    else if(d===2){ ay=Math.round(tt*2)%2?0.4:-0.4; armLx=-1.4; armRx=-1.4; legLx=Math.sin(tt*8)*0.5; }
+    else if(d===3){ ay=tt*4; armLz=1.2; armRz=-1.2; }
+    else if(d===4){ hy=1.55+Math.abs(Math.sin(tt*5))*0.25; legLx=Math.sin(tt*10)*0.7; legRx=-legLx; armLx=-0.8; armRx=-0.8; }
+    else if(d===5){ ay=Math.sin(tt*2)*0.8; g.position.y=0.25+Math.sin(tt*3)*0.1; armLx=-2.4; armRx=-2.4; armLz=0.5; armRz=-0.5; }
+    else if(d===6){ az=Math.sin(tt*3)*0.35; ax=Math.cos(tt*2.3)*0.25; armLx=-1.8; armRx=0.4; }
+    else if(d===7){ g.position.y=Math.abs(Math.sin(tt*7))*0.18; ay=Math.sin(tt*7)*0.3; legLx=Math.sin(tt*14)*0.6; legRx=-legLx; }
+    else if(d===8){ az=Math.sin(tt*5)*0.9; armLx=-2.8; armRx=-2.8; hy=1.6; }
+    if(d!==5 && d!==7) g.position.y=bob;
+  } else {
+    g.position.y=bob;
+    if(moving){ legLx=Math.sin(a.bobPhase)*0.6; legRx=-legLx; armLx=-legLx*0.7; armRx=legLx*0.7; }
+  }
+  g.rotation.y=a.target.ry+ay; g.rotation.z=az; g.rotation.x=ax;
+  a.armL.rotation.x=armLx; a.armR.rotation.x=armRx;
+  a.armL.rotation.z=armLz; a.armR.rotation.z=armRz;
+  a.legL.rotation.x=legLx; a.legR.rotation.x=legRx;
+  a.head.position.y=hy;
+  // 말할 때 입/머리 흔들림
+  if(a.speakT>performance.now()){ a.head.rotation.x=Math.sin(performance.now()*0.03)*0.08; a.spr.material.color.set(0x86efac); }
+  else { a.head.rotation.x=0; a.spr.material.color.set(0xffffff); }
+}
+
+// ---------- 게임 상태 ----------
+let gameState='menu'; // menu | playing
+let mode='multi'; // multi | single
+let myId=null, myName='익명', myColor='#7dd3fc';
+let roomCode=null, isAdmin=false;
+let roomState=null;
+let ws=null;
+let keys={};
+let velocity=new THREE.Vector3();
+let lastPoseSent=0;
+let interactTarget=null; // {label, action}
+let singleDiff=1;
+let botState=null;
+let scoreBoard=[]; // {name,score}
+let startedAt=0;
+
+// ---------- 네트워크 ----------
+function wsUrl(){
+  const proto=location.protocol==='https:'?'wss:':'ws:';
+  return proto+'//'+location.host+'/ws';
+}
+function connectWS(){
+  if(ws && ws.readyState===1) return;
+  ws=new WebSocket(wsUrl());
+  ws.onmessage=(ev)=>{
+    let m; try{m=JSON.parse(ev.data);}catch{return;}
+    handleMsg(m);
+  };
+  ws.onclose=()=>{ if(mode==='multi' && gameState==='playing') toast('⚠️ 서버 연결 끊김! 새로고침해서 다시 접속해줘'); };
+  ws.onerror=()=>{ $('menuErr').textContent='서버 연결 실패... 잠시 후 다시 시도해줘'; };
+}
+function sendMsg(o){ if(ws&&ws.readyState===1) ws.send(JSON.stringify(o)); }
+
+function handleMsg(m){
+  if(m.t==='joined'){
+    myId=m.id; isAdmin=!!m.isAdmin; roomCode=m.room.code; roomState=m.room;
+    ensureAudio(); startVoice();
+    enterGame();
+    toast(`🏥 방 ${roomCode} 입장! 방장은 ${isAdmin?'나(관리자)':'다른 사람'}야`);
+    addChat('sys',`방 코드: ${roomCode} · 최대 ${m.room.maxPlayers}명`);
+    if(isAdmin) addChat('sys','👑 너는 관리자! 정답은 ⚙️가 아니라 채팅에서 "정답보기" 요청 시 서버가 알려줘 (관리자만 볼 수 있음)');
+    syncAvatarsFromState();
+  }
+  else if(m.t==='state'){ roomState=m.room; syncAvatarsFromState(); renderQuests(); updateBoardFromState(); }
+  else if(m.t==='pose'){
+    const a=avatars.get(m.id); if(a){ a.target.x=m.x; a.target.z=m.z; a.target.ry=m.ry; }
+  }
+  else if(m.t==='dance'){ const a=avatars.get(m.id); if(a){ a.dance=m.d; a.danceT=0; if(m.id!==myId) sfx.dance(); } }
+  else if(m.t==='speak'){ const a=avatars.get(m.id); if(a) a.speakT=m.on?performance.now()+600:0; }
+  else if(m.t==='chat'){ addChat('chat',m.text,m.name,m.color); }
+  else if(m.t==='system'){ addChat('sys',m.msg); toast(m.msg); }
+  else if(m.t==='event'){
+    if(m.ev==='elevator') elevatorSequence();
+    if(m.ev==='escaped'){ toast(`🎉 ${m.by}님이 탈출했다!`); sfx.success(); scoreAdd(myName,100); setTimeout(()=>location.reload(),3500); }
+  }
+  else if(m.t==='answers'){ addChat('sys','👁️ [관리자 전용 정답]'); m.answers.forEach((a,i)=>addChat('sys',`${i+1}. ${a}`)); }
+  else if(m.t==='error'){ $('menuErr').textContent=m.msg; toast(m.msg); sfx.fail(); }
+  else if(m.t==='signal'){ onSignal(m.from,m.data); }
+}
+
+function syncAvatarsFromState(){
+  if(!roomState) return;
+  const seen=new Set();
+  roomState.players.forEach(p=>{
+    seen.add(p.id);
+    let a=avatars.get(p.id);
+    if(!a){ a=makeAvatar(p.name,p.color,p.id===myId); avatars.set(p.id,a); }
+    if(p.id===myId){ a.target.x=p.x||camera.position.x; a.target.z=p.z||camera.position.z; }
+    else { a.target.x=p.x; a.target.z=p.z; a.target.ry=p.ry; }
+    a.dance=p.dance||0;
+    if(p.speaking) a.speakT=performance.now()+500;
+  });
+  for(const id of [...avatars.keys()]) if(!seen.has(id)) removeAvatar(id);
+  $('roomPill').textContent='방: '+roomState.code+(isAdmin?' 👑관리자':'');
+  $('playerPill').textContent=`${roomState.players.length}/${roomState.maxPlayers}명`;
+  // 동료 볼륨 UI 갱신
+  buildPeerVolUI();
+}
+
+// ---------- 퀘스트 UI ----------
+function renderQuests(){
+  const ul=$('questList'); ul.innerHTML='';
+  if(!roomState) return;
+  const myQ=roomState.myQuests||{};
+  roomState.questDefs.forEach(q=>{
+    const li=document.createElement('li');
+    const done=!!myQ[q.id];
+    li.className=done?'done':'';
+    li.textContent=(done?'✅ ':'⬜ ')+q.name;
+    ul.appendChild(li);
+  });
+  $('objLine').textContent=`⚡ 퓨즈 ${roomState.fuses}/3 · 전원 ${roomState.powerOn?'ON 🔌':'OFF'} · 출입증 ${roomState.keycard?'보유 🔑':'없음'}`;
+  if(mode==='single' && botState) $('objLine').textContent=`⚡ 퓨즈 ${botState.fuses}/3 · 전원 ${botState.powerOn?'ON':'OFF'} · 출입증 ${botState.keycard?'보유':'없음'}`;
+}
+function completeQuest(id){
+  if(mode==='multi'){ sendMsg({t:'quest',id}); }
+  else { singleQuest(id); }
+}
+
+// ---------- 싱글플레이 ----------
+function startSingle(){
+  mode='single'; myId='single'; isAdmin=true; roomCode='SOLO';
+  botState={fuses:0,powerOn:false,keycard:false,step:0,quests:{}};
+  singleDiff=parseInt($('diffSelect').value,10)||0;
+  ensureAudio();
+  enterGame();
+  toast('🧍 싱글플레이 시작! 퀘스트를 깨고 탈출해!');
+  addChat('sys','싱글 모드: E 키로 상호작용 지점에서 퀘스트를 완료해.');
+  renderQuestsSingle();
+  drawBoard([{text:'🧍 싱글플레이'},{text:'난이도: '+['쉬움 😊','보통 😨','어려움 😱','악몽 💀'][singleDiff]},{text:'WASD 이동 · E 상호작용'},{text:'퀘스트를 순서대로 깨세요!'},{text:'F1~F9 춤도 가능 🕺',color:'#fde68a'}]);
+}
+function renderQuestsSingle(){
+  if(!botState) return;
+  roomState={myQuests:botState.quests,questDefs:[
+    {id:'enter',name:'병원으로 끌려가기'},{id:'fuse',name:'전원 복구 (퓨즈 3개)'},
+    {id:'power',name:'엘리베이터 전원 켜기'},{id:'keycard',name:'출입증 확보'},{id:'exit',name:'탈출'}],
+    fuses:botState.fuses,powerOn:botState.powerOn,keycard:botState.keycard,players:[],maxPlayers:1,code:'SOLO'};
+  renderQuests();
+}
+function singleQuest(id){
+  if(!botState) return;
+  if(botState.quests[id]) return;
+  if(id==='fuse'){ if(botState.fuses>=3) return toast('퓨즈는 이미 다 모았어!'); botState.fuses++; botState.quests[id]=true; toast(`⚡ 퓨즈 수집 (${botState.fuses}/3)`); }
+  else if(id==='power'){ if(botState.fuses<3) return toast('퓨즈를 먼저 3개 모아야 해!'); botState.powerOn=true; botState.quests[id]=true; toast('🔌 전원 ON!'); }
+  else if(id==='keycard'){ botState.keycard=true; botState.quests[id]=true; toast('🔑 출입증 확보!'); }
+  else if(id==='exit'){ if(!botState.keycard) return toast('출입증이 먼저 필요해!'); botState.quests[id]=true; toast('🎉 탈출 성공!'); sfx.success(); scoreAdd(myName,100-singleDiff*0); setTimeout(()=>location.reload(),3000); }
+  else botState.quests[id]=true;
+  sfx.success(); renderQuestsSingle();
+}
+
+// ---------- 게임 진입 ----------
+function enterGame(){
+  gameState='playing'; startedAt=Date.now();
+  $('menu').classList.add('hidden'); $('loader').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  camera.position.set(0,1.7,9); camera.rotation.set(0,Math.PI,0);
+  controls.object.position.copy(camera.position);
+  // 내 아바타 (3인칭에서 보임)
+  if(!avatars.get(myId||'me')){
+    const id=myId||'me';
+    const a=makeAvatar(myName,myColor,true);
+    avatars.set(id,a); a.target.x=camera.position.x; a.target.z=camera.position.z;
+  }
+  updateBoardFromState();
+  setTimeout(()=>{ if(!locked) renderer.domElement.requestPointerLock?.(); },300);
+}
+function updateBoardFromState(){
+  const lines=[
+    {text:'🎮 게임 방법',color:'#ffffff'},
+    {text:'WASD 이동 · 마우스 시점 · Shift 달리기'},
+    {text:'E 키: 상호작용 (퀘스트) · Enter: 채팅'},
+    {text:'F1~F9: 춤/웃긴 동작 🕺'},
+    {text:'⚙️ 버튼: 음성채팅 설정 (마이크/변조)'},
+    {text:'',color:'#14532d'},
+    {text:'📋 퀘스트 순서',color:'#ffffff'},
+    {text:'1) 엘리베이터로 끌려가기'},
+    {text:'2) 지하 발전기실 퓨즈 3개 모으기 ⚡'},
+    {text:'3) 메인 스위치로 전원 켜기 🔌'},
+    {text:'4) 수술실에서 출입증 찾기 🔑'},
+    {text:'5) 옥상 헬기장으로 탈출 🚁'},
+    {text:'',color:'#14532d'},
+    {text:'🏆 순위 (점수)',color:'#fde68a'},
+  ];
+  const sorted=[...scoreBoard].sort((a,b)=>b.score-a.score).slice(0,5);
+  if(sorted.length===0) lines.push({text:'아직 기록 없음 — 퀘스트를 깨면 점수!',color:'#fde68a'});
+  sorted.forEach((s,i)=>lines.push({text:`${i+1}위. ${s.name} — ${s.score}점`,color:'#fde68a'}));
+  if(roomState) lines.push({text:`현재 방 인원: ${roomState.players?.length||0}/${roomState.maxPlayers||'?'}명`,color:'#a7f3d0'});
+  drawBoard(lines);
+  // HTML 칠판 오버레이 내용도 갱신
+  $('boardContent').innerHTML='<ul style="margin:0;padding-left:18px">'+lines.map(l=>`<li style="color:${l.color||'#fef9c3'}">${l.text}</li>`).join('')+'</ul>';
+}
+function scoreAdd(name,pts){
+  const f=scoreBoard.find(s=>s.name===name);
+  if(f) f.score+=pts; else scoreBoard.push({name,score:pts});
+  updateBoardFromState();
+}
+
+// ---------- 엘리베이터 시나리오 ----------
+function elevatorSequence(){
+  sfx.door(); sfx.elevatorDing();
+  toast('🛗 엘리베이터가 열린다... 모두 끌려간다!');
+  const el=window.__elevLight; if(el) el.intensity=20;
+  // 카메라를 엘리베이터 쪽으로 부드럽게 이동시키는 연출 (간단: 위치 텔레포트 + 점프스케어)
+  setTimeout(()=>{
+    camera.position.set(0,1.7,-9.5);
+    sfx.scream();
+    jumpscare();
+    toast('👻 끌려왔다... 이제 탈출 퀘스트 시작!');
+    completeQuest('enter');
+    if(el) el.intensity=6;
+  },1200);
+  setTimeout(()=>{ sfx.whisper(); },2200);
+}
+function jumpscare(){
+  const j=$('jumpscare'); j.style.display='flex';
+  j.textContent=['👻','😱','💀'][Math.floor(Math.random()*3)];
+  sfx.jumpscare();
+  $('flashRed').style.opacity='1';
+  setTimeout(()=>{ j.style.display='none'; $('flashRed').style.opacity='0'; },650);
+}
+
+// ---------- 채팅 ----------
+function addChat(kind,text,name,color){
+  const log=$('chatLog');
+  const div=document.createElement('div');
+  if(kind==='sys'){ div.className='sys'; div.textContent=text; }
+  else {
+    const n=document.createElement('span'); n.className='nm'; n.style.color=color||'#fff'; n.textContent=name+': ';
+    div.appendChild(n); div.appendChild(document.createTextNode(text));
+  }
+  log.appendChild(div); log.scrollTop=log.scrollHeight;
+  while(log.children.length>60) log.removeChild(log.firstChild);
+}
+function sendChat(){
+  const v=$('chatInput').value.trim(); if(!v) return;
+  $('chatInput').value='';
+  if(mode==='multi') sendMsg({t:'chat',text:v});
+  else addChat('chat',v,myName,myColor);
+  if(v.includes('정답')){ if(mode==='multi') sendMsg({t:'answer'}); else addChat('sys','싱글: 정답은 칠판에 있어!'); }
+}
+
+// ---------- 음성채팅 (WebRTC P2P 메시) ----------
+let localStream=null, audioCtx=null, peers=new Map(); // id -> {pc, gainNode, analyser}
+let myMicVol=1.0, peerVols={};
+function voiceFxChain(stream){
+  // 목소리 변조: 피치/파형 가공 (간이)
+  if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  const fx=$('voiceFx').value;
+  const src=audioCtx.createMediaStreamSource(stream);
+  const dest=audioCtx.createMediaStreamDestination();
+  const g=audioCtx.createGain(); g.gain.value=myMicVol;
+  let node=src;
+  if(fx==='robot'){ const w=audioCtx.createWaveShaper(); const curve=new Float32Array(256); for(let i=0;i<256;i++){const x=i/128-1; curve[i]=Math.tanh(x*4);} w.curve=curve; node.connect(w); node=w; }
+  else if(fx==='deep'){ const f=audioCtx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=500; node.connect(f); node=f; }
+  else if(fx==='high'){ const f=audioCtx.createBiquadFilter(); f.type='highpass'; f.frequency.value=1200; node.connect(f); node=f; }
+  else if(fx==='ghost'){ const d=audioCtx.createDelay(); d.delayTime.value=0.18; const fb=audioCtx.createGain(); fb.gain.value=0.35; const wet=audioCtx.createGain(); wet.gain.value=0.4; node.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(g); node.connect(g); dest&&node.connect(dest); }
+  if(fx!=='ghost'){ node.connect(g); }
+  g.connect(dest);
+  return dest.stream;
+}
+async function startVoice(){
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    localStream=stream;
+    // 마이크 볼륨 실시간 반영 (트랙 레벨은 GainNode로)
+    addChat('sys','🎤 음성채팅 켜짐! 참가자별 볼륨은 ⚙️에서 조절해.');
+  }catch(e){
+    addChat('sys','🎤 마이크를 못 켰어 (권한 필요). 텍스트 채팅은 계속 가능해!');
+  }
+}
+function makePeer(id){
+  if(peers.has(id)) return peers.get(id);
+  const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+  const entry={pc,remoteStream:null};
+  pc.ontrack=(ev)=>{
+    entry.remoteStream=ev.streams[0];
+    const el=document.createElement('audio'); el.srcObject=ev.streams[0]; el.autoplay=true; document.body.appendChild(el);
+    entry.el=el;
+    // 볼륨 게인
+    if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    try{
+      const src=audioCtx.createMediaStreamSource(ev.streams[0]);
+      const g=audioCtx.createGain(); g.gain.value=peerVols[id]??1.0;
+      src.connect(g); g.connect(audioCtx.destination);
+      entry.gain=g; el.muted=true;
+    }catch(e){}
+    buildPeerVolUI();
+  };
+  pc.onicecandidate=(ev)=>{ if(ev.candidate) sendMsg({t:'signal',to:id,data:{type:'ice',candidate:ev.candidate}}); };
+  peers.set(id,entry);
+  return entry;
+}
+async function onSignal(from,data){
+  if(!localStream && mode==='multi'){ /* 마이크 없이도 수신만 */ }
+  const entry=makePeer(from); const pc=entry.pc;
+  try{
+    if(data.type==='offer'){
+      await pc.setRemoteDescription(data);
+      if(localStream) localStream.getTracks().forEach(tr=>pc.addTrack(tr,localStream));
+      const ans=await pc.createAnswer(); await pc.setLocalDescription(ans);
+      sendMsg({t:'signal',to:from,data:{type:'answer',sdp:ans.sdp}});
+    } else if(data.type==='answer'){ await pc.setRemoteDescription(data); }
+    else if(data.type==='ice'){ await pc.addIceCandidate(data.candidate); }
+  }catch(e){ console.warn('signal err',e); }
+}
+async function offerTo(id){
+  if(!localStream) return;
+  const entry=makePeer(id); const pc=entry.pc;
+  if(pc.signalingState!=='stable') return;
+  localStream.getTracks().forEach(tr=>{ if(!pc.getSenders().find(s=>s.track===tr)) pc.addTrack(tr,localStream); });
+  const offer=await pc.createOffer(); await pc.setLocalDescription(offer);
+  sendMsg({t:'signal',to:id,data:{type:'offer',sdp:offer.sdp}});
+}
+function buildPeerVolUI(){
+  const wrap=$('peerVols'); if(!wrap) return;
+  wrap.innerHTML='';
+  const others=(roomState?.players||[]).filter(p=>p.id!==myId);
+  others.forEach(p=>{
+    const label=document.createElement('label');
+    label.innerHTML=`${p.name} 볼륨 <input type="range" min="0" max="200" value="${Math.round((peerVols[p.id]??1)*100)}" style="vertical-align:middle"/> <span>${Math.round((peerVols[p.id]??1)*100)}%</span>`;
+    const input=label.querySelector('input'), span=label.querySelector('span');
+    input.addEventListener('input',()=>{
+      const v=input.value/100; peerVols[p.id]=v; span.textContent=input.value+'%';
+      const e=peers.get(p.id); if(e&&e.gain) e.gain.gain.value=v;
+    });
+    wrap.appendChild(label);
+  });
+}
+
+// 말하기 감지 (마이크 레벨)
+let speaking=false;
+function checkSpeaking(){
+  if(!localStream) return;
+  // 간단: analyser 없이 볼륨 트랙 활성화 여부로 대체 (실제 레벨은 ontrack에서)
+  const a=avatars.get(myId); if(a) a.speakT=speaking?performance.now()+300:a.speakT;
+}
+
+// ---------- 상호작용 지점 ----------
+const interactives=[
+  {x:0,z:-11.5,label:'🛗 엘리베이터 (E)',quest:'enter'},
+  {x:-8,z:-9,label:'⚡ 발전기실 퓨즈 (E)',quest:'fuse'},
+  {x:8,z:-9,label:'🔌 메인 스위치 (E)',quest:'power'},
+  {x:0,z:-6,label:'🔑 수술실 출입증 (E)',quest:'keycard'},
+  {x:0,z:11,label:'🚁 옥상 탈출구 (E)',quest:'exit'},
+];
+function checkInteract(){
+  interactTarget=null;
+  for(const it of interactives){
+    const d=Math.hypot(camera.position.x-it.x,camera.position.z-it.z);
+    if(d<2.2){ interactTarget=it; break; }
+  }
+  const el=$('interact');
+  if(interactTarget){ el.textContent=interactTarget.label; el.classList.remove('hidden'); }
+  else el.classList.add('hidden');
+}
+
+// ---------- 토스트 ----------
+let toastTimer=null;
+function toast(msg){
+  const t=$('toast'); t.textContent=msg; t.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.add('hidden'),3200);
+}
+
+// ---------- 춤 버튼 ----------
+function buildDanceBar(){
+  const bar=$('danceBar'); bar.innerHTML='';
+  DANCES.forEach((name,i)=>{
+    const b=document.createElement('button');
+    b.textContent=(i===0?'■ 정지':`F${i} ${name}`);
+    b.addEventListener('click',()=>setDance(i));
+    bar.appendChild(b);
+  });
+}
+function setDance(d){
+  const a=avatars.get(myId); if(a){ a.dance=d; a.danceT=0; }
+  if(mode==='multi') sendMsg({t:'dance',d});
+  if(d===7){ sfx.fart(); toast('💩 방귀춤!'); }
+  else if(d>0){ sfx.dance(); }
+  if(d===6) sfx.laugh();
+}
+
+// ---------- 입력 ----------
+addEventListener('keydown',(e)=>{
+  if(e.key==='Enter' && document.activeElement===$('chatInput')){ sendChat(); return; }
+  if(e.key==='Enter' && gameState==='playing' && document.activeElement!==$('chatInput')){ $('chatInput').focus(); return; }
+  if(e.key==='Escape'){ $('boardOverlay').classList.add('hidden'); $('voiceBar').classList.add('hidden'); }
+  keys[e.key.toLowerCase()]=true;
+  if(e.code.startsWith('F') && gameState==='playing'){
+    const n=parseInt(e.code.slice(1),10);
+    if(n>=1&&n<=9){ e.preventDefault(); setDance(n); }
+  }
+  if(e.key.toLowerCase()==='e' && interactTarget){
+    completeQuest(interactTarget.quest);
+    if(interactTarget.quest==='enter' && mode==='multi') elevatorSequence();
+    scoreAdd(myName,10);
+  }
+});
+addEventListener('keyup',(e)=>{ keys[e.key.toLowerCase()]=false; });
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+// 메뉴 버튼
+$('createBtn').addEventListener('click',()=>{
+  ensureAudio();
+  myName=$('nameInput').value.trim()||'익명';
+  myColor=$('colorInput').value;
+  connectWS();
+  const maxP=parseInt($('maxPlayers').value,10)||10;
+  const trySend=()=>sendMsg({t:'create',name:myName,color:myColor,maxPlayers:maxP});
+  if(ws.readyState===1) trySend(); else ws.addEventListener('open',trySend,{once:true});
+});
+$('joinBtn').addEventListener('click',()=>{
+  ensureAudio();
+  myName=$('nameInput').value.trim()||'익명';
+  myColor=$('colorInput').value;
+  const code=$('codeInput').value.trim().toUpperCase();
+  if(!code){ $('menuErr').textContent='방 코드를 입력해줘!'; return; }
+  connectWS();
+  const trySend=()=>sendMsg({t:'join',code,name:myName,color:myColor});
+  if(ws.readyState===1) trySend(); else ws.addEventListener('open',trySend,{once:true});
+});
+$('singleBtn').addEventListener('click',()=>{
+  ensureAudio();
+  myName=$('nameInput').value.trim()||'익명';
+  myColor=$('colorInput').value;
+  startSingle();
+});
+$('chatSend').addEventListener('click',sendChat);
+$('chatInput').addEventListener('keydown',(e)=>{ if(e.key==='Enter') sendChat(); });
+$('settingsBtn').addEventListener('click',()=>{ $('voiceBar').classList.toggle('hidden'); buildPeerVolUI(); });
+$('voiceClose').addEventListener('click',()=>$('voiceBar').classList.add('hidden'));
+$('boardBtn').addEventListener('click',()=>{ updateBoardFromState(); $('boardOverlay').classList.remove('hidden'); });
+$('boardClose').addEventListener('click',()=>$('boardOverlay').classList.add('hidden'));
+$('micVol').addEventListener('input',(e)=>{ $('micVolVal').textContent=e.target.value+'%'; myMicVol=e.target.value/100; });
+$('myMicVol').addEventListener('input',(e)=>{ $('myMicVolVal').textContent=e.target.value+'%'; myMicVol=e.target.value/100; });
+$('voiceFx').addEventListener('change',(e)=>{ $('myVoiceFx').value=e.target.value; });
+$('myVoiceFx').addEventListener('change',(e)=>{ $('voiceFx').value=e.target.value; if(localStream) restartVoiceFx(); });
+function restartVoiceFx(){ /* 다음 offer부터 적용 */ if(mode==='multi'&&roomState){ roomState.players.forEach(p=>{ if(p.id!==myId) offerTo(p.id); }); } }
+
+// ---------- 공포 연출 스케줄 ----------
+let horrorT=0;
+function horrorDirector(dt){
+  horrorT+=dt;
+  const diffMul = mode==='single' ? [0.4,1,1.8,2.8][singleDiff] : 1;
+  // 심장박동 (근접 공포)
+  if(horrorT> (2.2/diffMul)){ horrorT=0; sfx.heartbeat(); }
+  // 가끔 속삭임/삐걱
+  if(Math.random()<dt*0.05*diffMul){ sfx.whisper(); toast('👻 ...누군가 속삭이는 것 같은데?'); }
+  if(Math.random()<dt*0.04*diffMul) sfx.creak();
+  // 희귀 점프스케어 (싱글 악몽에서만)
+  if(mode==='single' && singleDiff===3 && Math.random()<dt*0.008) jumpscare();
+  // 조명 깜빡임
+  flickerLights.forEach(f=>{
+    const n=Math.sin(performance.now()*0.02+f.phase)*Math.sin(performance.now()*0.007+f.phase*2);
+    f.l.intensity=f.base*(n>0.92?0.15:1)*(0.85+Math.random()*0.15);
+  });
+  const el=window.__elevLight;
+  if(el && Math.random()<dt*0.3) el.intensity=Math.random()<0.5?0:14;
+}
+
+// ---------- 메인 루프 ----------
+const clock=new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),0.05);
+  const t=clock.elapsedTime;
+
+  if(gameState==='playing'){
+    // 이동 (PointerLock 기준)
+    const speedBase=(keys['shift']?7.5:4.2);
+    const fwd=new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y=0; fwd.normalize();
+    const right=new THREE.Vector3().crossVectors(fwd,new THREE.Vector3(0,1,0)).negate();
+    const move=new THREE.Vector3();
+    if(keys['w']) move.add(fwd);
+    if(keys['s']) move.sub(fwd);
+    if(keys['a']) move.add(right);
+    if(keys['d']) move.sub(right);
+    if(move.lengthSq()>0) move.normalize().multiplyScalar(speedBase*dt);
+    camera.position.add(move);
+    // 경계 + 충돌
+    camera.position.x=clamp(camera.position.x,-15,15);
+    camera.position.z=clamp(camera.position.z,-13.2,13.2);
+    camera.position.y=1.7+Math.sin(t*(move.lengthSq()>0?8:2))*(move.lengthSq()>0?0.04:0.01);
+    for(const c of colliders){
+      const dx=camera.position.x-c.x, dz=camera.position.z-c.z;
+      const d2=dx*dx+dz*dz;
+      if(d2<c.r*c.r && d2>0.0001){
+        const d=Math.sqrt(d2);
+        camera.position.x=c.x+dx/d*c.r; camera.position.z=c.z+dz/d*c.r;
+      }
+    }
+    // 조명/손전등 따라다니기
+    playerLight.position.copy(camera.position).add(new THREE.Vector3(0,0.4,0));
+    flashlight.position.copy(camera.position).add(new THREE.Vector3(0,0.25,0));
+    const dir=new THREE.Vector3(); camera.getWorldDirection(dir);
+    flashlight.target.position.copy(camera.position).add(dir.multiplyScalar(10));
+    // 내 아바타 동기화
+    const me=avatars.get(myId);
+    if(me){ me.target.x=camera.position.x; me.target.z=camera.position.z; me.target.ry=camera.rotation.y+Math.PI; me.group.position.set(camera.position.x,0,camera.position.z); }
+    // 포즈 전송 (30Hz)
+    const now=performance.now();
+    if(mode==='multi' && now-lastPoseSent>33){
+      lastPoseSent=now;
+      sendMsg({t:'move',x:+camera.position.x.toFixed(2),z:+camera.position.z.toFixed(2),ry:+camera.rotation.y.toFixed(2)});
+    }
+    checkInteract();
+    horrorDirector(dt);
+    checkSpeaking();
+    // 음성 offer (새 참가자)
+    if(mode==='multi'&&roomState&&localStream){
+      roomState.players.forEach(p=>{ if(p.id!==myId && !peers.has(p.id)) offerTo(p.id); });
+    }
+  } else {
+    // 메뉴 배경: 천천히 도는 카메라
+    camera.position.set(Math.sin(t*0.1)*9,2.2,Math.cos(t*0.1)*9);
+    camera.lookAt(0,1.5,0);
+    playerLight.position.set(0,3,0);
+  }
+
+  // 아바타 부드러운 추격 + 애니메이션
+  avatars.forEach((a,id)=>{
+    if(id!==myId){
+      a.group.position.x=lerp(a.group.position.x,a.target.x,1-Math.exp(-dt/0.06));
+      a.group.position.z=lerp(a.group.position.z,a.target.z,1-Math.exp(-dt/0.06));
+    }
+    animateAvatar(a,dt,t);
+  });
+
+  renderer.render(scene,camera);
+}
+
+// ---------- 시작 ----------
+buildDanceBar();
+setLoad(30,'병원 로딩 중...');
+animate();
+setTimeout(()=>{ setLoad(100,'준비 완료!'); setTimeout(()=>{ $('loader').classList.add('hidden'); $('menu').classList.remove('hidden'); },350); },600);
