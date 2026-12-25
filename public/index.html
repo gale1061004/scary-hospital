@@ -194,6 +194,20 @@
 <script type="importmap">
 {"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
 </script>
+<script>
+// 로딩 안전장치: 모듈이 8초 안에 안 뜨면 에러를 화면에 표시
+window.__gameReady=false;
+window.addEventListener('error',function(e){
+  var m=document.getElementById('loadMsg');
+  if(m && !window.__gameReady){ m.textContent='⚠️ 로딩 오류: '+(e.message||'알 수 없음')+' — 새로고침해줘'; m.style.color='#f87171'; }
+});
+setTimeout(function(){
+  if(!window.__gameReady){
+    var m=document.getElementById('loadMsg');
+    if(m){ m.textContent='⚠️ 로딩이 너무 오래 걸려... 인터넷 확인 후 새로고침해줘'; m.style.color='#f87171'; }
+  }
+},8000);
+</script>
 <script type="module">
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -267,6 +281,14 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 $('app').appendChild(renderer.domElement);
 
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x030405);
+scene.fog = new THREE.FogExp2(0x050607, 0.055);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 200);
+camera.position.set(0,1.7,8);
+
 // ---------- FPS급 포스트프로세싱 ----------
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
@@ -317,13 +339,6 @@ const horrorShader = {
 const horrorPass = new ShaderPass(horrorShader);
 composer.addPass(horrorPass);
 composer.addPass(new OutputPass());
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x030405);
-scene.fog = new THREE.FogExp2(0x050607, 0.055);
-
-const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 200);
-camera.position.set(0,1.7,8);
 
 const controls = new PointerLockControls(camera, renderer.domElement);
 let locked=false;
@@ -1818,6 +1833,7 @@ buildDanceBar();
 setInterval(()=>{ if(mode==='multi' && ws && ws.readyState===1) sendMsg({t:'ping'}); },10000);
 setLoad(30,'병원 로딩 중...');
 animate();
+window.__gameReady=true;
 setTimeout(()=>{ setLoad(100,'준비 완료!'); setTimeout(()=>{ $('loader').classList.add('hidden'); $('menu').classList.remove('hidden'); },350); },600);
 
 </script>
