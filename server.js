@@ -98,7 +98,7 @@ wss.on('connection', (ws) => {
 
   ws.on('message', (raw) => {
     const now = Date.now();
-    if (now - lastMsg < 30) return; // rate limit
+    if (now - lastMsg < 5) return; // rate limit (move는 33ms 간격이라 통과)
     lastMsg = now;
     let m;
     try { m = JSON.parse(raw.toString()); } catch { return; }
