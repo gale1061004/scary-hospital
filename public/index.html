@@ -19,22 +19,39 @@
   #bar{height:100%;width:0%;background:linear-gradient(90deg,#7f1d1d,#ef4444);transition:width .2s}
   #loadMsg{color:#fca5a5;font-size:13px}
   /* ---------- 메뉴 ---------- */
-  #menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(ellipse at center,#111827 0%,#050607 70%);z-index:50;padding:20px;text-align:center;overflow-y:auto}
-  #menu h1{font-size:clamp(28px,6vw,52px);color:#f87171;margin:0;text-shadow:0 0 30px rgba(220,38,38,.8);letter-spacing:2px}
-  #menu .tag{color:#9ca3af;font-size:15px}
-  .card{background:rgba(17,24,39,.92);border:1px solid #374151;border-radius:14px;padding:16px;width:min(440px,92vw);text-align:left}
-  .card h3{margin:0 0 10px;color:#fca5a5;font-size:15px}
+  #menu{position:fixed;inset:0;z-index:50;overflow-y:auto;background:#050607}
+  #menuBg{position:absolute;inset:0;background:url('menu-bg.jpg') center/cover no-repeat #0a0d10;animation:menuPan 24s ease-in-out infinite alternate}
+  @keyframes menuPan{from{transform:scale(1.06) translateX(0)}to{transform:scale(1.12) translateX(-1.5%)}}
+  #menuShade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(2,4,6,.94) 0%,rgba(2,4,6,.78) 34%,rgba(2,4,6,.25) 62%,rgba(2,4,6,.55) 100%),linear-gradient(0deg,rgba(0,0,0,.85) 0%,transparent 32%,transparent 72%,rgba(0,0,0,.6) 100%)}
+  #menuInner{position:relative;min-height:100%;display:flex;flex-direction:column;justify-content:center;padding:6vh 6vw 5vh;max-width:640px}
+  #menuKicker{font-size:11px;letter-spacing:.42em;color:#fca5a5;text-transform:uppercase;margin-bottom:10px;text-shadow:0 1px 8px #000}
+  #menu h1{margin:0;font-size:clamp(44px,9vw,92px);line-height:.95;font-weight:900;letter-spacing:.01em;color:#f3f4f6;text-shadow:0 4px 30px rgba(0,0,0,.9),0 0 60px rgba(220,38,38,.35)}
+  #menu h1 .blood{background:linear-gradient(180deg,#fecaca 0%,#f87171 45%,#991b1b 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #menuSub{margin-top:8px;font-size:clamp(15px,2.4vw,22px);letter-spacing:.55em;color:#e5e7eb;text-shadow:0 2px 12px #000}
+  #menuTag{margin-top:12px;font-size:14px;color:#d1d5db;max-width:460px;line-height:1.55;text-shadow:0 1px 8px #000}
+  #menuTag b{color:#fca5a5}
+  .card{background:linear-gradient(180deg,rgba(10,14,18,.82),rgba(5,7,10,.88));border:1px solid rgba(248,113,113,.22);border-left:3px solid rgba(220,38,38,.75);padding:14px 16px;margin-top:12px;max-width:480px;backdrop-filter:blur(6px);clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
+  .card h3{margin:0 0 8px;color:#fca5a5;font-size:12px;letter-spacing:.22em;text-transform:uppercase}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
-  input[type=text],select{background:#111827;border:1px solid #4b5563;color:#e5e7eb;border-radius:8px;padding:9px 10px;font-size:14px}
+  input[type=text],select{background:rgba(8,11,15,.85);border:1px solid rgba(156,163,175,.35);color:#e5e7eb;border-radius:2px;padding:10px 12px;font-size:14px}
   input[type=text]{flex:1;min-width:120px}
-  button{background:#7f1d1d;color:#fff;border:1px solid #991b1b;border-radius:8px;padding:9px 14px;font-size:14px;cursor:pointer;font-weight:600}
-  button:hover{background:#991b1b}
-  button.ghost{background:#1f2937;border-color:#4b5563}
+  button{background:linear-gradient(90deg,#dc2626,#b91c1c 60%,#7f1d1d);color:#fff;border:none;border-radius:2px;padding:12px 20px;font-size:14px;cursor:pointer;font-weight:800;letter-spacing:.08em;text-transform:uppercase;clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%);transition:filter .15s,transform .1s}
+  button:hover{filter:brightness(1.25)}
+  button:active{transform:translateY(1px)}
+  button.ghost{background:linear-gradient(180deg,rgba(31,41,55,.92),rgba(17,24,39,.92));border:1px solid rgba(156,163,175,.35);clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%)}
+  .menubtn{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .menubtn small{font-size:10px;letter-spacing:.18em;opacity:.75;font-weight:600}
   button:disabled{opacity:.5;cursor:not-allowed}
   .btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
   .err{color:#f87171;font-size:13px;min-height:18px}
   .hint{color:#6b7280;font-size:12px;line-height:1.5}
   input[type=range]{accent-color:#ef4444}
+  #menuFoot{margin-top:16px;font-size:11px;letter-spacing:.14em;color:#9ca3af;text-shadow:0 1px 6px #000}
+  @media (max-width:700px){
+    #menuInner{padding:4vh 5vw;justify-content:flex-start}
+    #menuBg{background-position:68% center}
+    .card{max-width:100%}
+  }
   /* ---------- HUD ---------- */
   #hud{position:fixed;inset:0;pointer-events:none;z-index:10}
   #topbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:10px 12px;gap:8px}
@@ -107,36 +124,43 @@
 </div>
 
 <div id="menu" class="hidden">
-  <h1>🏥 심야병원</h1>
-  <div class="tag">엘리베이터의 저주 · 최대 30명 멀티 공포게임</div>
-  <div class="card">
-    <h3>👤 플레이어</h3>
-    <div class="row"><input id="nameInput" type="text" maxlength="16" placeholder="이름 (예: 김민준)" value=""/></div>
-    <div class="row"><span style="font-size:13px;color:#9ca3af">내 색상</span><input id="colorInput" type="color" value="#7dd3fc" style="width:44px;height:34px;background:none;border:1px solid #4b5563;border-radius:8px"/></div>
+  <div id="menuBg"></div>
+  <div id="menuShade"></div>
+  <div id="menuInner">
+    <div id="menuKicker">Midnight Hospital · Multiplayer Horror</div>
+    <h1>심야<span class="blood">병원</span></h1>
+    <div id="menuSub">엘리베이터의 저주</div>
+    <div id="menuTag">부서진 병원에서 <b>최대 30명</b>이 함께 탈출하는 공포게임. 방장이 시작하면 모두 엘리베이터로 끌려간다…</div>
+    <div class="card">
+      <h3>Player · 플레이어</h3>
+      <div class="row"><input id="nameInput" type="text" maxlength="16" placeholder="이름 (예: 김민준)" value=""/></div>
+      <div class="row"><span style="font-size:13px;color:#9ca3af">내 색상</span><input id="colorInput" type="color" value="#7dd3fc" style="width:44px;height:34px;background:none;border:1px solid #4b5563;border-radius:8px"/></div>
+    </div>
+    <div class="card">
+      <h3>Multiplayer · 멀티플레이</h3>
+      <div class="row"><label style="font-size:13px;color:#9ca3af">방 최대 인원 (방장 선택)</label>
+        <select id="maxPlayers"><option>2</option><option>4</option><option>6</option><option>8</option><option selected>10</option><option>15</option><option>20</option><option>30</option></select><span style="font-size:12px;color:#6b7280">명 (최대 30)</span></div>
+      <div class="row"><button id="createBtn" class="menubtn"><span>방 만들기</span><small>CREATE ROOM</small></button></div>
+      <div class="row"><input id="codeInput" type="text" maxlength="5" placeholder="방 코드" style="text-transform:uppercase"/><button id="joinBtn" class="ghost">참가</button></div>
+      <div class="err" id="menuErr"></div>
+      <div class="hint">방을 만들면 <b style="color:#fca5a5">부서진 병원 대기실</b>로 이동해. 칠판에 게임 방법과 순위가 적혀 있어 (확대 가능).</div>
+    </div>
+    <div class="card">
+      <h3>Singleplayer · 싱글플레이</h3>
+      <div class="row"><label style="font-size:13px;color:#9ca3af">난이도</label>
+        <select id="diffSelect"><option value="0">쉬움 😊</option><option value="1" selected>보통 😨</option><option value="2">어려움 😱</option><option value="3">악몽 💀 그녀가 쫓아온다</option></select></div>
+      <div class="row"><button id="singleBtn" class="ghost menubtn"><span>싱글 시작</span><small>SOLO · BOT QUESTS</small></button></div>
+      <div class="hint">혼자서도 퀘스트를 깨며 탈출할 수 있어. 악몽 난이도에선 “그녀”가 당신을 추적해.</div>
+    </div>
+    <div class="card">
+      <h3>Voice · 음성채팅 설정</h3>
+      <div class="row"><label style="font-size:13px;color:#9ca3af">마이크 볼륨</label><input id="micVol" type="range" min="0" max="200" value="100"/><span id="micVolVal" style="font-size:12px">100%</span></div>
+      <div class="row"><label style="font-size:13px;color:#9ca3af">목소리 변조</label>
+        <select id="voiceFx"><option value="0">없음 (원본)</option><option value="robot">로봇 🤖</option><option value="deep">악마 👹</option><option value="high">요정 🧚</option><option value="ghost">유령 👻</option></select></div>
+      <div class="hint">참가자별 마이크 볼륨은 게임 중 ⚙️ 설정에서 개인별로 조절 가능해.</div>
+    </div>
+    <div id="menuFoot">WASD 이동 · Shift 달리기 · E 상호작용 · F1~F9 춤 · Enter 채팅 &nbsp;|&nbsp; MIDNIGHT HOSPITAL v2.0</div>
   </div>
-  <div class="card">
-    <h3>🌐 멀티플레이</h3>
-    <div class="row"><label style="font-size:13px;color:#9ca3af">방 최대 인원 (방장 선택)</label>
-      <select id="maxPlayers"><option>2</option><option>4</option><option>6</option><option>8</option><option selected>10</option><option>15</option><option>20</option><option>30</option></select><span style="font-size:12px;color:#6b7280">명 (최대 30)</span></div>
-    <div class="row"><button id="createBtn">방 만들기</button><input id="codeInput" type="text" maxlength="5" placeholder="방 코드" style="text-transform:uppercase;flex:0 0 110px"/><button id="joinBtn" class="ghost">참가</button></div>
-    <div class="err" id="menuErr"></div>
-    <div class="hint">방을 만들면 <b style="color:#fca5a5">부서진 병원 대기실</b>로 이동해. 칠판에 게임 방법과 순위가 적혀 있어 (확대 가능). 방장이 시작하면 모두 <b style="color:#fca5a5">엘리베이터로 끌려가는</b> 시나리오 시작!</div>
-  </div>
-  <div class="card">
-    <h3>🧍 싱글플레이</h3>
-    <div class="row"><label style="font-size:13px;color:#9ca3af">난이도</label>
-      <select id="diffSelect"><option value="0">쉬움 😊</option><option value="1" selected>보통 😨</option><option value="2">어려움 😱</option><option value="3">악몽 💀</option></select></div>
-    <div class="row"><button id="singleBtn" class="ghost">싱글 시작 (봇 퀘스트)</button></div>
-    <div class="hint">혼자서도 퀘스트를 깨며 탈출할 수 있어. 난이도가 높을수록 더 무서워!</div>
-  </div>
-  <div class="card">
-    <h3>🎤 음성채팅 설정</h3>
-    <div class="row"><label style="font-size:13px;color:#9ca3af">마이크 볼륨</label><input id="micVol" type="range" min="0" max="200" value="100"/><span id="micVolVal" style="font-size:12px">100%</span></div>
-    <div class="row"><label style="font-size:13px;color:#9ca3af">목소리 변조</label>
-      <select id="voiceFx"><option value="0">없음 (원본)</option><option value="robot">로봇 🤖</option><option value="deep">악마 👹</option><option value="high">요정 🧚</option><option value="ghost">유령 👻</option></select></div>
-    <div class="hint">참가자별 마이크 소리 볼륨은 게임 중 설정(⚙️)에서 개인별로 조절할 수 있어. 음성채팅은 WebRTC P2P라 브라우저 마이크 권한이 필요해.</div>
-  </div>
-  <div class="hint">조작: WASD 이동 · 마우스 시점 · Shift 달리기 · E 상호작용 · F1~F9 춤/웃긴 동작 · Enter 채팅</div>
 </div>
 
 <div id="hud" class="hidden">
