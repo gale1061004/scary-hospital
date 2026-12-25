@@ -512,7 +512,12 @@ function connectWS(){
     let m; try{m=JSON.parse(ev.data);}catch{return;}
     handleMsg(m);
   };
-  ws.onclose=()=>{ if(mode==='multi' && gameState==='playing') toast('⚠️ 서버 연결 끊김! 새로고침해서 다시 접속해줘'); };
+  ws.onclose=()=>{
+    if(mode==='multi' && gameState==='playing'){
+      toast('⚠️ 연결 끊김... 자동 재연결 중');
+      setTimeout(()=>{ if(mode==='multi') connectWS(); },1500);
+    }
+  };
   ws.onerror=()=>{ $('menuErr').textContent='서버 연결 실패... 잠시 후 다시 시도해줘'; };
 }
 function sendMsg(o){ if(ws&&ws.readyState===1) ws.send(JSON.stringify(o)); }
@@ -999,6 +1004,8 @@ function animate(){
 
 // ---------- 시작 ----------
 buildDanceBar();
+// 연결 유지: 10초마다 핑 (프록시 유휴 절단 방지)
+setInterval(()=>{ if(mode==='multi' && ws && ws.readyState===1) sendMsg({t:'ping'}); },10000);
 setLoad(30,'병원 로딩 중...');
 animate();
 setTimeout(()=>{ setLoad(100,'준비 완료!'); setTimeout(()=>{ $('loader').classList.add('hidden'); $('menu').classList.remove('hidden'); },350); },600);
