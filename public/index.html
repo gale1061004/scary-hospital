@@ -389,6 +389,68 @@ const sfx = {
   fart(){ tone(160,0.35,'sawtooth',0.3,50); noiseBurst(0.3,0.25); },
   bonk(){ tone(220,0.15,'sine',0.4,80); },
   laugh(){ [0,0.12,0.24,0.4].forEach(w=>tone(600+Math.random()*300,0.1,'square',0.12,400,w)); },
+  screech(){
+    // 귀가 찢어지는 고음 스크리치 (점프스케어 전용)
+    tone(2400,0.9,'sawtooth',0.5,4200);
+    tone(3400,0.7,'square',0.3,5200,0.05);
+    tone(1900,1.1,'sawtooth',0.35,700,0.1);
+    noiseBurst(1.0,0.6);
+    tone(55,1.3,'sine',0.7,28,0.03);
+  },
+  whisperL(){
+    // 왼쪽 귀 바로 옆에서 속삭임 (스테레오)
+    if(!actx) return;
+    const t=actx.currentTime;
+    const len=Math.floor(actx.sampleRate*1.1);
+    const buf=actx.createBuffer(1,len,actx.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len)*(0.6+0.4*Math.sin(i*0.02));
+    const src=actx.createBufferSource(); src.buffer=buf;
+    const f=actx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1600;
+    const p=actx.createStereoPanner ? actx.createStereoPanner() : null;
+    const g=actx.createGain(); g.gain.setValueAtTime(0.35,t); g.gain.exponentialRampToValueAtTime(0.001,t+1.1);
+    if(p){ p.pan.value=-0.95; src.connect(f); f.connect(p); p.connect(g); }
+    else { src.connect(f); f.connect(g); }
+    g.connect(masterGain); src.start(t);
+    tone(1500,0.6,'sine',0.05,650,0.15);
+  },
+  whisperR(){
+    if(!actx) return;
+    const t=actx.currentTime;
+    const len=Math.floor(actx.sampleRate*1.1);
+    const buf=actx.createBuffer(1,len,actx.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len)*(0.6+0.4*Math.sin(i*0.017+2));
+    const src=actx.createBufferSource(); src.buffer=buf;
+    const f=actx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1800;
+    const p=actx.createStereoPanner ? actx.createStereoPanner() : null;
+    const g=actx.createGain(); g.gain.setValueAtTime(0.35,t); g.gain.exponentialRampToValueAtTime(0.001,t+1.1);
+    if(p){ p.pan.value=0.95; src.connect(f); f.connect(p); p.connect(g); }
+    else { src.connect(f); f.connect(g); }
+    g.connect(masterGain); src.start(t);
+    tone(1300,0.6,'sine',0.05,560,0.2);
+  },
+  whoosh(){
+    // 귀신이 옆을 스쳐 지나가는 바람 소리
+    if(!actx) return;
+    const t=actx.currentTime;
+    const len=Math.floor(actx.sampleRate*0.9);
+    const buf=actx.createBuffer(1,len,actx.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/len);
+    const src=actx.createBufferSource(); src.buffer=buf;
+    const f=actx.createBiquadFilter(); f.type='bandpass'; f.Q.value=1.4;
+    f.frequency.setValueAtTime(400,t);
+    f.frequency.exponentialRampToValueAtTime(2600,t+0.35);
+    f.frequency.exponentialRampToValueAtTime(300,t+0.85);
+    const p=actx.createStereoPanner ? actx.createStereoPanner() : null;
+    const g=actx.createGain(); g.gain.setValueAtTime(0.001,t);
+    g.gain.exponentialRampToValueAtTime(0.55,t+0.3);
+    g.gain.exponentialRampToValueAtTime(0.001,t+0.9);
+    if(p){ p.pan.setValueAtTime(-0.9,t); p.pan.linearRampToValueAtTime(0.9,t+0.8); src.connect(f); f.connect(p); p.connect(g); }
+    else { src.connect(f); f.connect(g); }
+    g.connect(masterGain); src.start(t);
+  },
 };
 const renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(innerWidth, innerHeight);
@@ -1713,9 +1775,53 @@ function elevatorSequence(){
   setTimeout(()=>{ sfx.whisper(); },2200);
 }
 function jumpscare(){
+  // 귀신 스쳐가기: 어두운 그림자가 시야를 가로지른다 (새 공포 연출)
+  let ghostPassActive=false;
+  let ghostPassMesh=null;
+  function ghostPass(){
+    if(ghostPassActive || gameState!=='playing' || introActive) return;
+    ghostPassActive=true;
+    try{
+      if(!ghostPassMesh){
+        const geo=new THREE.PlaneGeometry(1.1,2.4);
+        const mat=new THREE.MeshBasicMaterial({color:0x050505,transparent:true,opacity:0.92,side:THREE.DoubleSide,depthWrite:false});
+        ghostPassMesh=new THREE.Mesh(geo,mat);
+        ghostPassMesh.renderOrder=999;
+        scene.add(ghostPassMesh);
+      }
+      const dir=new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      const side=new THREE.Vector3().crossVectors(dir,new THREE.Vector3(0,1,0)).normalize();
+      const fromLeft=Math.random()<0.5;
+      const start=camera.position.clone().add(dir.clone().multiplyScalar(2.2)).add(side.clone().multiplyScalar(fromLeft?-2.4:2.4));
+      start.y=1.55;
+      const end=camera.position.clone().add(dir.clone().multiplyScalar(2.2)).add(side.clone().multiplyScalar(fromLeft?2.4:-2.4));
+      end.y=1.55;
+      ghostPassMesh.position.copy(start);
+      ghostPassMesh.lookAt(camera.position);
+      ghostPassMesh.visible=true;
+      ghostPassMesh.material.opacity=0.95;
+      sfx.whoosh();
+      if(Math.random()<0.6) setTimeout(()=>sfx.screech(),260);
+      camShake=Math.max(camShake,0.55);
+      if(nightmareActive) sanity=Math.max(0,sanity-7);
+      const t0=performance.now(), dur=620;
+      (function stepGhost(){
+        const k=(performance.now()-t0)/dur;
+        if(k>=1){ ghostPassMesh.visible=false; ghostPassActive=false; return; }
+        ghostPassMesh.position.lerpVectors(start,end,k);
+        ghostPassMesh.lookAt(camera.position);
+        ghostPassMesh.material.opacity=0.95*(1-Math.abs(k-0.5)*0.7);
+        requestAnimationFrame(stepGhost);
+      })();
+    }catch(e){ ghostPassActive=false; }
+  }
   const j=$('jumpscare'); j.style.display='flex';
   j.textContent=['👻','😱','💀'][Math.floor(Math.random()*3)];
+  sfx.screech();
   sfx.jumpscare();
+  camShake=Math.max(camShake,1.2);
+  if(nightmareActive) sanity=Math.max(0,sanity-12);
   $('flashRed').style.opacity='1';
   setTimeout(()=>{ j.style.display='none'; $('flashRed').style.opacity='0'; },650);
 }
@@ -1976,8 +2082,8 @@ function nightmareHorrorEvents(dt){
   whisperCd-=dt;
   if(whisperCd<=0){
     whisperCd = (4+Math.random()*6)/nearBoost;
-    sfx.whisper();
-    if(Math.random()<0.35) setTimeout(()=>sfx.whisper(),700);
+    (Math.random()<0.5?sfx.whisperL():sfx.whisperR());
+    if(Math.random()<0.4) setTimeout(()=>{ (Math.random()<0.5?sfx.whisperL():sfx.whisperR()); },650);
     if(Math.random()<0.25) toast(['👂 ...지금 누가 불렀어?','👂 속삭임이 들린다...','👂 뒤에서...?'][Math.floor(Math.random()*3)]);
   }
   // 2) 가짜 점프스케어 (희귀)
@@ -1985,6 +2091,8 @@ function nightmareHorrorEvents(dt){
     ghostEventsDone.add('fake1'+Math.floor(performance.now()/45000));
     fakeJumpscare();
   }
+  // 2-1) 귀신 스쳐가기 (악몽에서 자주)
+  if(Math.random()<dt*0.02*nearBoost) ghostPass();
   // 3) 전등 전체 정전 깜빡임
   if(Math.random()<dt*0.008*nearBoost){
     const saved=flickerLights.map(f=>f.base);
@@ -2030,8 +2138,10 @@ function horrorDirector(dt){
   if(horrorT>heartRate){ horrorT=0; sfx.heartbeat(); if(nightmareActive&&nightmareDistNow<6) setTimeout(()=>sfx.heartbeat(),220); }
   // 가끔 속삭임/삐걱
   if(!nightmareActive){
-    if(Math.random()<dt*0.05*diffMul){ sfx.whisper(); toast('👻 ...누군가 속삭이는 것 같은데?'); }
+    if(Math.random()<dt*0.08*diffMul){ (Math.random()<0.5?sfx.whisperL():sfx.whisperR()); toast('👂 ...지금 누가 불렀어?'); }
     if(Math.random()<dt*0.04*diffMul) sfx.creak();
+    // 귀신 스쳐가기 (전 난이도 공통, 자극적 연출)
+    if(Math.random()<dt*0.012*diffMul) ghostPass();
   }
   // 희귀 점프스케어 (싱글 악몽에서만)
   if(mode==='single' && singleDiff===3 && Math.random()<dt*0.004) jumpscare();
@@ -2176,10 +2286,12 @@ function animate(){
   u.uGrain.value = 0.055 + danger*0.07 + lowSanity*0.05 + (gameState==='menu'?0.02:0);
   u.uDesat.value = 0.22 + danger*0.3 + (gameState==='menu'?0.1:0);
   u.uRedPulse.value = danger*0.55;
-  u.uVignette.value = 0.55 + danger*0.25 + (introActive?0.2:0);
-  u.uGrain.value = 0.035 + danger*0.05 + lowSanity*0.04;
-  u.uDesat.value = 0.12 + danger*0.25;
-  bloomPass.strength = 0.55 + danger*0.5 + (introActive?0.25:0);
+  u.uChroma.value = 0.0022 + danger*0.007 + lowSanity*0.005 + camShake*0.004;
+  u.uVignette.value = 0.78 + danger*0.2 + (introActive?0.15:0) + (gameState==='menu'?0.1:0);
+  u.uGrain.value = 0.075 + danger*0.09 + lowSanity*0.06 + (gameState==='menu'?0.02:0);
+  u.uDesat.value = 0.3 + danger*0.35 + (gameState==='menu'?0.08:0);
+  u.uRedPulse.value = danger*0.75 + lowSanity*0.2;
+  bloomPass.strength = 0.65 + danger*0.6 + (introActive?0.2:0);
   // ECG 모니터 갱신 (저빈도)
   if(ecgList.length && (t*60|0)%3===0) ecgList.forEach(e=>drawECG(e,t));
   composer.render();
