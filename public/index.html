@@ -40,7 +40,14 @@
   input[type=text],select{background:rgba(8,11,15,.88);border:1px solid rgba(156,163,175,.4);color:#e5e7eb;border-radius:6px;padding:11px 12px;font-size:15px}
   input[type=range]{accent-color:#ef4444}
   /* ---------- 메뉴 (실제 3D 병원 배경 위 오버레이) ---------- */
-  #menu{position:fixed;inset:0;z-index:50;overflow-y:auto;background:linear-gradient(90deg,rgba(0,0,0,.94) 0%,rgba(0,0,0,.78) 52%,rgba(0,0,0,.55) 100%),linear-gradient(0deg,rgba(0,0,0,.92) 0%,rgba(0,0,0,.35) 42%,transparent 72%,rgba(0,0,0,.72) 100%)}
+  #menu{position:fixed;inset:0;z-index:50;overflow-y:auto;background:linear-gradient(90deg,rgba(0,0,0,.72) 0%,rgba(0,0,0,.45) 55%,rgba(0,0,0,.22) 100%),linear-gradient(0deg,rgba(0,0,0,.78) 0%,rgba(0,0,0,.22) 42%,transparent 72%,rgba(0,0,0,.55) 100%);transition:backdrop-filter .45s ease,background .45s ease}
+  #menu.hasPanel{background:linear-gradient(90deg,rgba(0,0,0,.88) 0%,rgba(0,0,0,.72) 58%,rgba(0,0,0,.55) 100%),linear-gradient(0deg,rgba(0,0,0,.9) 0%,rgba(0,0,0,.45) 42%,transparent 72%,rgba(0,0,0,.65) 100%);backdrop-filter:blur(6px) brightness(.72)}
+  .menuBtn.active{outline:2px solid #fca5a5;outline-offset:2px;filter:brightness(1.18)}
+  .menuBtn .arrow{transition:transform .3s ease}
+  .menuBtn.active .arrow{transform:rotate(90deg)}
+  @keyframes panelSlide{from{opacity:0;transform:translateY(-10px) scaleY(.96)}to{opacity:1;transform:none}}
+  .panel{transform-origin:top center}
+  .panel.open{animation:panelSlide .32s cubic-bezier(.2,.8,.25,1) both}
   #menuInner{position:relative;min-height:100%;display:flex;flex-direction:column;justify-content:center;padding:5vh 6vw 4vh;max-width:620px}
   #menuKicker{font-size:11px;letter-spacing:.42em;color:#fca5a5;text-transform:uppercase;margin-bottom:8px;text-shadow:0 1px 8px #000}
   #menu h1{margin:0;font-size:clamp(46px,10vw,96px);line-height:.95;font-weight:900;color:#f3f4f6;text-shadow:0 4px 30px rgba(0,0,0,.95),0 0 60px rgba(220,38,38,.4)}
@@ -54,8 +61,6 @@
   .menuBtn.primary{background:linear-gradient(90deg,#e11d1d,#991b1b);border:1px solid #f87171}
   .menuBtn.dark{background:linear-gradient(180deg,rgba(17,24,39,.92),rgba(5,7,10,.94));border:1px solid rgba(248,113,113,.45)}
   .menuBtn .arrow{margin-left:auto;font-size:20px;opacity:.85}
-  .panel{display:none;margin-top:10px;background:rgba(6,9,13,.92);border:1px solid rgba(248,113,113,.3);border-left:4px solid #dc2626;border-radius:8px;padding:14px 16px;max-width:440px}
-  .panel.open{display:block}
   .panel h3{margin:0 0 8px;color:#fca5a5;font-size:12px;letter-spacing:.2em;text-transform:uppercase}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
   .row input[type=text]{flex:1;min-width:120px}
@@ -458,14 +463,14 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.85;
+renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 $('app').appendChild(renderer.domElement);
 
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x030405);
-scene.fog = new THREE.FogExp2(0x020304, 0.065);
+scene.fog = new THREE.FogExp2(0x050708, 0.045);
 const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 200);
 camera.position.set(0,1.7,8);
 
@@ -527,8 +532,8 @@ controls.addEventListener('unlock',()=>{locked=false;});
 renderer.domElement.addEventListener('click',()=>{ if(gameState==='playing' && !locked) controls.lock(); });
 
 // 조명: 어둡고 깜빡이는 공포 분위기
-const ambient = new THREE.AmbientLight(0x1e293b, 0.14); scene.add(ambient);
-const hemi = new THREE.HemisphereLight(0x334155, 0x0a0a0c, 0.12); scene.add(hemi);
+const ambient = new THREE.AmbientLight(0x334155, 0.28); scene.add(ambient);
+const hemi = new THREE.HemisphereLight(0x64748b, 0x111827, 0.22); scene.add(hemi);
 const playerLight = new THREE.PointLight(0xffd9a0, 12, 14, 1.8); scene.add(playerLight);
 const flashlight = new THREE.SpotLight(0xfff2cc, 60, 30, 0.5, 0.45, 1.2); scene.add(flashlight); scene.add(flashlight.target);
 flashlight.castShadow = true;
@@ -1145,8 +1150,20 @@ function makeAvatar(name,color,isMe=false){
   const tex=new THREE.CanvasTexture(c);
   const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));
   spr.scale.set(1.6,0.4,1); spr.position.y=2.35; g.add(spr);
+  // 춤 특수효과: 빛나는 오라 + 반짝이 파티클 링
+  const aura=new THREE.PointLight(0xffd166,0,6,1.8); aura.position.y=1.3; g.add(aura);
+  const pGeo=new THREE.BufferGeometry();
+  const pN=42;
+  const pPos=new Float32Array(pN*3);
+  for(let i=0;i<pN;i++){
+    const ang=(i/pN)*Math.PI*2, rr=0.75+Math.random()*0.35;
+    pPos[i*3]=Math.cos(ang)*rr; pPos[i*3+1]=0.15+Math.random()*2.1; pPos[i*3+2]=Math.sin(ang)*rr;
+  }
+  pGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3));
+  const pMat=new THREE.PointsMaterial({color:0xffd166,size:0.09,transparent:true,opacity:0,depthWrite:false});
+  const sparkles=new THREE.Points(pGeo,pMat); sparkles.position.y=0; g.add(sparkles);
   scene.add(g);
-  return {group:g,body,head,armL,armR,legL,legR,spr,
+  return {group:g,body,head,armL,armR,legL,legR,spr,aura,sparkles,
     target:{x:0,z:0,ry:0}, dance:0, danceT:0, speakT:0, bobPhase:Math.random()*6};
 }
 function removeAvatar(id){
@@ -1166,18 +1183,23 @@ function animateAvatar(a,dt,t){
   let ax=0,az=0,ay=0,armLx=0,armRx=0,armLz=0.15,armRz=-0.15,legLx=0,legRx=0,hy=1.78;
   if(a.dance>0){
     const d=a.dance, tt=a.danceT;
-    if(d===1){ ay=Math.sin(tt*6)*0.5; armLx=Math.sin(tt*6)*1.2-0.6; armRx=Math.cos(tt*6)*1.2-0.6; hy=1.78+Math.abs(Math.sin(tt*6))*0.12; }
-    else if(d===2){ ay=Math.round(tt*2)%2?0.4:-0.4; armLx=-1.4; armRx=-1.4; legLx=Math.sin(tt*8)*0.5; }
-    else if(d===3){ ay=tt*4; armLz=1.2; armRz=-1.2; }
-    else if(d===4){ hy=1.55+Math.abs(Math.sin(tt*5))*0.25; legLx=Math.sin(tt*10)*0.7; legRx=-legLx; armLx=-0.8; armRx=-0.8; }
-    else if(d===5){ ay=Math.sin(tt*2)*0.8; g.position.y=0.25+Math.sin(tt*3)*0.1; armLx=-2.4; armRx=-2.4; armLz=0.5; armRz=-0.5; }
-    else if(d===6){ az=Math.sin(tt*3)*0.35; ax=Math.cos(tt*2.3)*0.25; armLx=-1.8; armRx=0.4; }
-    else if(d===7){ g.position.y=Math.abs(Math.sin(tt*7))*0.18; ay=Math.sin(tt*7)*0.3; legLx=Math.sin(tt*14)*0.6; legRx=-legLx; }
-    else if(d===8){ az=Math.sin(tt*5)*0.9; armLx=-2.8; armRx=-2.8; hy=1.6; }
+    if(d===1){ ay=Math.sin(tt*7)*0.9; armLx=Math.sin(tt*7)*1.9-0.9; armRx=Math.cos(tt*7)*1.9-0.9; hy=1.78+Math.abs(Math.sin(tt*7))*0.22; az=Math.sin(tt*7)*0.18; }
+    else if(d===2){ ay=Math.round(tt*2.4)%2?0.7:-0.7; armLx=-1.7; armRx=-1.7; legLx=Math.sin(tt*9)*0.8; legRx=-legLx; }
+    else if(d===3){ ay=tt*6; armLz=1.5; armRz=-1.5; armLx=-0.7; armRx=-0.7; }
+    else if(d===4){ hy=1.45+Math.abs(Math.sin(tt*6))*0.38; legLx=Math.sin(tt*12)*1.0; legRx=-legLx; armLx=-1.1; armRx=-1.1; az=Math.sin(tt*12)*0.12; }
+    else if(d===5){ ay=Math.sin(tt*2.4)*1.1; g.position.y=0.32+Math.sin(tt*3.4)*0.14; armLx=-2.7; armRx=-2.7; armLz=0.7; armRz=-0.7; hy=1.86; }
+    else if(d===6){ az=Math.sin(tt*3.4)*0.5; ax=Math.cos(tt*2.6)*0.38; armLx=-2.1; armRx=0.5; ay=Math.sin(tt*1.8)*0.4; }
+    else if(d===7){ g.position.y=Math.abs(Math.sin(tt*8))*0.3; ay=Math.sin(tt*8)*0.5; legLx=Math.sin(tt*16)*0.9; legRx=-legLx; armLx=-0.9; armRx=-0.9; }
+    else if(d===8){ az=Math.sin(tt*5.5)*1.25; armLx=-3.0; armRx=-3.0; hy=1.5; ax=Math.cos(tt*5.5)*0.3; }
     if(d!==5 && d!==7) g.position.y=bob;
+    // 춤 특수효과 켜기 (빛나는 오라 + 파티클)
+    if(a.aura) a.aura.intensity=5+Math.sin(tt*10)*2.2;
+    if(a.sparkles){ a.sparkles.material.opacity=0.95; a.sparkles.rotation.y=tt*2.6; a.sparkles.position.y=Math.sin(tt*4)*0.08; }
   } else {
     g.position.y=bob;
     if(moving){ legLx=Math.sin(a.bobPhase)*0.6; legRx=-legLx; armLx=-legLx*0.7; armRx=legLx*0.7; }
+    if(a.aura) a.aura.intensity=0;
+    if(a.sparkles) a.sparkles.material.opacity=0;
   }
   g.rotation.y=a.target.ry+ay; g.rotation.z=az; g.rotation.x=ax;
   a.armL.rotation.x=armLx; a.armR.rotation.x=armRx;
@@ -2018,7 +2040,15 @@ function togglePanel(btnId,panelId){
     const p=$(panelId);
     const wasOpen=p.classList.contains('open');
     document.querySelectorAll('.panel.open').forEach(el=>el.classList.remove('open'));
-    if(!wasOpen){ p.classList.add('open'); setTimeout(()=>p.scrollIntoView({behavior:'smooth',block:'nearest'}),60); }
+    document.querySelectorAll('.menuBtn.active').forEach(el=>el.classList.remove('active'));
+    if(!wasOpen){
+      p.classList.add('open');
+      $(btnId).classList.add('active');
+      $('menu').classList.add('hasPanel');
+      setTimeout(()=>p.scrollIntoView({behavior:'smooth',block:'nearest'}),60);
+    } else {
+      $('menu').classList.remove('hasPanel');
+    }
   });
 }
 togglePanel('btnMulti','panelMulti');
