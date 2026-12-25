@@ -178,13 +178,18 @@
       <div class="row"><button id="singleBtn">싱글 시작</button></div>
       <div class="hint">혼자서도 퀘스트를 깨며 탈출할 수 있어. 악몽 난이도에선 “그녀”가 당신을 추적해.</div>
     </div>
-    <button id="btnVoice" class="menuBtn dark" type="button"><span class="ic">🎤</span><span>음성 설정<small>마이크 볼륨 · 목소리 변조</small></span><span class="arrow">›</span></button>
+    <button id="btnVoice" class="menuBtn dark" type="button"><span class="ic">⚙️</span><span>설정<small>감도 · 카메라 · 소리 · 음성</small></span><span class="arrow">›</span></button>
     <div id="panelVoice" class="panel">
-      <h3>Voice · 음성채팅 설정</h3>
+      <h3>Settings · 설정</h3>
+      <div class="row"><label style="font-size:13px;color:#9ca3af">마우스 감도</label><input id="sensRange" type="range" min="30" max="250" value="100"/><span id="sensVal" style="font-size:12px">100%</span></div>
+      <div class="row"><label style="font-size:13px;color:#9ca3af">카메라 시야각 (FOV)</label><input id="fovRange" type="range" min="60" max="100" value="75"/><span id="fovVal" style="font-size:12px">75°</span></div>
+      <div class="row"><label style="font-size:13px;color:#9ca3af">화면 흔들림 강도</label><input id="shakeRange" type="range" min="0" max="200" value="100"/><span id="shakeVal" style="font-size:12px">100%</span></div>
+      <div class="row"><label style="font-size:13px;color:#9ca3af">마스터 볼륨</label><input id="masterVolRange" type="range" min="0" max="100" value="70"/><span id="masterVolVal" style="font-size:12px">70%</span></div>
+      <div class="row"><label style="font-size:13px;color:#9ca3af">효과음 볼륨</label><input id="sfxVolRange" type="range" min="0" max="150" value="100"/><span id="sfxVolVal" style="font-size:12px">100%</span></div>
       <div class="row"><label style="font-size:13px;color:#9ca3af">마이크 볼륨</label><input id="micVol" type="range" min="0" max="200" value="100"/><span id="micVolVal" style="font-size:12px">100%</span></div>
       <div class="row"><label style="font-size:13px;color:#9ca3af">목소리 변조</label>
         <select id="voiceFx"><option value="0">없음 (원본)</option><option value="robot">로봇 🤖</option><option value="deep">악마 👹</option><option value="high">요정 🧚</option><option value="ghost">유령 👻</option></select></div>
-      <div class="hint">참가자별 마이크 볼륨은 게임 중 ⚙️ 설정에서 개인별로 조절 가능해.</div>
+      <div class="hint">설정은 자동 저장돼. 참가자별 마이크 볼륨은 게임 중 ⚙️ 설정에서 개인별로 조절 가능해.</div>
     </div>
     <div id="menuFoot">WASD 이동 · Shift 달리기 · E 상호작용 · F1~F9 춤 · Enter 채팅<br>MIDNIGHT HOSPITAL v2.1</div>
   </div>
@@ -208,7 +213,12 @@
   <div id="interact" class="hidden">E</div>
   <div id="danceBar"></div>
   <div id="voiceBar" class="hidden">
-    <div style="color:#fca5a5;font-weight:700;margin-bottom:4px">🎤 음성 설정</div>
+    <div style="color:#fca5a5;font-weight:700;margin-bottom:4px">⚙️ 설정</div>
+    <label>마우스 감도 <input id="sensRangeG" type="range" min="30" max="250" value="100" style="vertical-align:middle"/> <span id="sensValG">100%</span></label>
+    <label>카메라 시야각 <input id="fovRangeG" type="range" min="60" max="100" value="75" style="vertical-align:middle"/> <span id="fovValG">75°</span></label>
+    <label>화면 흔들림 <input id="shakeRangeG" type="range" min="0" max="200" value="100" style="vertical-align:middle"/> <span id="shakeValG">100%</span></label>
+    <label>마스터 볼륨 <input id="masterVolRangeG" type="range" min="0" max="100" value="70" style="vertical-align:middle"/> <span id="masterVolValG">70%</span></label>
+    <label>효과음 볼륨 <input id="sfxVolRangeG" type="range" min="0" max="150" value="100" style="vertical-align:middle"/> <span id="sfxVolValG">100%</span></label>
     <label>내 마이크 볼륨 <input id="myMicVol" type="range" min="0" max="200" value="100" style="vertical-align:middle"/> <span id="myMicVolVal">100%</span></label>
     <label>목소리 변조 <select id="myVoiceFx"><option value="0">없음</option><option value="robot">로봇</option><option value="deep">악마</option><option value="high">요정</option><option value="ghost">유령</option></select></label>
     <div id="peerVols"></div>
@@ -219,7 +229,7 @@
     <div id="chatRow">
       <input id="chatInput" type="text" maxlength="200" placeholder="채팅 입력 (Enter)"/>
       <button id="chatSend">전송</button>
-      <button id="settingsBtn" class="ghost" title="음성 설정">⚙️</button>
+      <button id="settingsBtn" class="ghost" title="설정">⚙️</button>
       <button id="boardBtn" class="ghost" title="칠판 보기">📋</button>
     </div>
   </div>
@@ -293,13 +303,15 @@ function setLoad(p, msg){
 }
 
 // ---------- 사운드 (WebAudio 절차적 공포 효과) ----------
-let actx=null, masterGain=null;
+let actx=null, masterGain=null, sfxGain=null;
 function ensureAudio(){
-  if(actx) { if(actx.state==='suspended') actx.resume(); return; }
+  if(actx) { if(actx.state==='suspended') { try{ actx.resume().catch(()=>{}); }catch(e){} } return; }
   try{
     actx = new (window.AudioContext||window.webkitAudioContext)();
     masterGain = actx.createGain(); masterGain.gain.value=0.7; masterGain.connect(actx.destination);
+    sfxGain = actx.createGain(); sfxGain.gain.value=1; sfxGain.connect(masterGain);
     droneStart();
+    try{ applySettings(); }catch(e){}
   }catch(e){}
 }
 function tone(freq,dur,type='sine',vol=0.2,slideTo=null,when=0){
@@ -309,7 +321,7 @@ function tone(freq,dur,type='sine',vol=0.2,slideTo=null,when=0){
   o.type=type; o.frequency.setValueAtTime(freq,t);
   if(slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);
   g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
-  o.connect(g).connect(masterGain); o.start(t); o.stop(t+dur+0.05);
+  o.connect(g).connect(sfxGain||masterGain); o.start(t); o.stop(t+dur+0.05);
 }
 function noiseBurst(dur=0.4,vol=0.3,when=0){
   if(!actx) return;
@@ -321,7 +333,7 @@ function noiseBurst(dur=0.4,vol=0.3,when=0){
   const src=actx.createBufferSource(); src.buffer=buf;
   const f=actx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=900+Math.random()*800;
   const g=actx.createGain(); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
-  src.connect(f).connect(g).connect(masterGain); src.start(t);
+  src.connect(f).connect(g).connect(sfxGain||masterGain); src.start(t);
 }
 
 // ---------- Three.js 씬 ----------
@@ -388,6 +400,28 @@ const sfx = {
     tone(49,1.2,'sine',0.6,30,0.05);
   },
   drip(){ tone(1400+Math.random()*500,0.09,'sine',0.12,500); tone(1900,0.05,'sine',0.05,900,0.03); },
+  waterDrop(pan=0){
+    // 천장에서 물방울이 떨어지는 소리 (스테레오 위치 랜덤)
+    if(!actx) return;
+    const t=actx.currentTime;
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.type='sine';
+    o.frequency.setValueAtTime(1500+Math.random()*700,t);
+    o.frequency.exponentialRampToValueAtTime(360,t+0.09);
+    g.gain.setValueAtTime(0.24,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.17);
+    const pn=actx.createStereoPanner ? actx.createStereoPanner() : null;
+    if(pn){ pn.pan.value=pan; o.connect(g); g.connect(pn); pn.connect(sfxGain||masterGain); }
+    else { o.connect(g); g.connect(sfxGain||masterGain); }
+    o.start(t); o.stop(t+0.22);
+    if(Math.random()<0.5) tone(2300,0.05,'sine',0.05,1100,0.07);
+  },
+  glitchStatic(){
+    // 카메라 지지직 + 전자음 폭발
+    noiseBurst(0.35,0.5);
+    tone(3200,0.25,'square',0.16,300);
+    tone(90,0.3,'sawtooth',0.25,40,0.05);
+    noiseBurst(0.18,0.3,0.12);
+  },
   success(){ tone(660,0.16,'sine',0.25); tone(880,0.2,'sine',0.25,null,0.12); tone(1100,0.32,'sine',0.25,null,0.24); },
   fail(){ tone(300,0.3,'square',0.2,150); },
   dance(){ [523,659,784,1046].forEach((f,i)=>tone(f,0.18,'triangle',0.2,null,i*0.11)); },
@@ -416,7 +450,7 @@ const sfx = {
     const g=actx.createGain(); g.gain.setValueAtTime(0.35,t); g.gain.exponentialRampToValueAtTime(0.001,t+1.1);
     if(p){ p.pan.value=-0.95; src.connect(f); f.connect(p); p.connect(g); }
     else { src.connect(f); f.connect(g); }
-    g.connect(masterGain); src.start(t);
+    g.connect(sfxGain||masterGain); src.start(t);
     tone(1500,0.6,'sine',0.05,650,0.15);
   },
   whisperR(){
@@ -432,7 +466,7 @@ const sfx = {
     const g=actx.createGain(); g.gain.setValueAtTime(0.35,t); g.gain.exponentialRampToValueAtTime(0.001,t+1.1);
     if(p){ p.pan.value=0.95; src.connect(f); f.connect(p); p.connect(g); }
     else { src.connect(f); f.connect(g); }
-    g.connect(masterGain); src.start(t);
+    g.connect(sfxGain||masterGain); src.start(t);
     tone(1300,0.6,'sine',0.05,560,0.2);
   },
   whoosh(){
@@ -454,7 +488,7 @@ const sfx = {
     g.gain.exponentialRampToValueAtTime(0.001,t+0.9);
     if(p){ p.pan.setValueAtTime(-0.9,t); p.pan.linearRampToValueAtTime(0.9,t+0.8); src.connect(f); f.connect(p); p.connect(g); }
     else { src.connect(f); f.connect(g); }
-    g.connect(masterGain); src.start(t);
+    g.connect(sfxGain||masterGain); src.start(t);
   },
 };
 const renderer = new THREE.WebGLRenderer({antialias:true});
@@ -488,11 +522,12 @@ const horrorShader = {
     uGrain: { value: 0.035 },
     uDesat: { value: 0.12 },
     uRedPulse: { value: 0 },
+    uGlitch: { value: 0 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `
     uniform sampler2D tDiffuse;
-    uniform float uTime, uVignette, uChroma, uGrain, uDesat, uRedPulse;
+    uniform float uTime, uVignette, uChroma, uGrain, uDesat, uRedPulse, uGlitch;
     varying vec2 vUv;
     float rand(vec2 co){ return fract(sin(dot(co, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
@@ -501,8 +536,12 @@ const horrorShader = {
       float r2 = dot(d,d);
       // barrel distortion (렌즈 왜곡)
       uv += d * r2 * 0.12;
+      // 카메라 글리치: 가로 띠가 밀리고 찢어짐
+      float gband = step(0.9, rand(vec2(floor(uv.y*26.0), floor(uTime*26.0))));
+      uv.x += gband * uGlitch * 0.35 * (rand(vec2(floor(uTime*61.0), 3.0)) - 0.5);
+      uv.y += uGlitch * 0.012 * sin(uTime*95.0);
       // chromatic aberration
-      vec2 off = d * uChroma * (1.0 + r2*4.0);
+      vec2 off = d * (uChroma + uGlitch*0.022) * (1.0 + r2*4.0);
       vec3 col;
       col.r = texture2D(tDiffuse, uv + off).r;
       col.g = texture2D(tDiffuse, uv).g;
@@ -518,6 +557,8 @@ const horrorShader = {
       // film grain
       float gr = rand(uv * vec2(1920.0, 1080.0) + fract(uTime) * 100.0) - 0.5;
       col += gr * uGrain;
+      // 글리치 노이즈 폭발
+      col += (rand(uv * vec2(900.0, 220.0) + fract(uTime) * 91.0) - 0.5) * uGlitch * 0.7;
       gl_FragColor = vec4(col, 1.0);
     }`,
 };
@@ -529,6 +570,32 @@ const controls = new PointerLockControls(camera, renderer.domElement);
 let locked=false;
 controls.addEventListener('lock',()=>{locked=true;});
 controls.addEventListener('unlock',()=>{locked=false;});
+
+// ---------- 설정 (감도/카메라/소리) ----------
+let settings={sens:1, fov:75, shake:1, master:0.7, sfx:1};
+try{ const saved=JSON.parse(localStorage.getItem('midnightSettings')||'null'); if(saved) settings=Object.assign(settings,saved); }catch(e){}
+let baseFov=settings.fov;
+function applySettings(){
+  controls.pointerSpeed=settings.sens;
+  baseFov=settings.fov;
+  if(masterGain) masterGain.gain.value=settings.master;
+  if(sfxGain) sfxGain.gain.value=settings.sfx;
+  const sync=(id,val,vid,txt)=>{ const e=$(id); if(e) e.value=val; const t=vid?$(vid):null; if(t) t.textContent=txt; };
+  const sensPct=Math.round(settings.sens*100)+'%';
+  sync('sensRange',Math.round(settings.sens*100),'sensVal',sensPct);
+  sync('sensRangeG',Math.round(settings.sens*100),'sensValG',sensPct);
+  sync('fovRange',settings.fov,'fovVal',settings.fov+'°');
+  sync('fovRangeG',settings.fov,'fovValG',settings.fov+'°');
+  const shakePct=Math.round(settings.shake*100)+'%';
+  sync('shakeRange',Math.round(settings.shake*100),'shakeVal',shakePct);
+  sync('shakeRangeG',Math.round(settings.shake*100),'shakeValG',shakePct);
+  sync('masterVolRange',Math.round(settings.master*100),'masterVolVal',Math.round(settings.master*100)+'%');
+  sync('masterVolRangeG',Math.round(settings.master*100),'masterVolValG',Math.round(settings.master*100)+'%');
+  sync('sfxVolRange',Math.round(settings.sfx*100),'sfxVolVal',Math.round(settings.sfx*100)+'%');
+  sync('sfxVolRangeG',Math.round(settings.sfx*100),'sfxVolValG',Math.round(settings.sfx*100)+'%');
+  try{ localStorage.setItem('midnightSettings', JSON.stringify(settings)); }catch(e){}
+}
+applySettings();
 renderer.domElement.addEventListener('click',()=>{ if(gameState==='playing' && !locked) controls.lock(); });
 
 // 조명: 어둡고 깜빡이는 공포 분위기
@@ -1232,6 +1299,17 @@ let nightmareActive=false;
 let nightmareCaught=false;
 let sanity=100;
 let camShake=0;
+let glitchUntil=0, glitchPower=0;
+function cameraGlitch(power=1, dur=450){
+  // 갑자기 카메라가 지지직거리며 찢어지는 공포 연출
+  glitchUntil=performance.now()+dur;
+  glitchPower=Math.max(glitchPower,power);
+  sfx.glitchStatic();
+  camShake=Math.max(camShake,0.7*power);
+  const f0=flashlight.intensity;
+  flashlight.intensity=0;
+  setTimeout(()=>{ if(performance.now()>=glitchUntil) flashlight.intensity=f0||60; },120+Math.random()*180);
+}
 let nightmareTimers={};
 let lastKnownPos=null;
 let lastKnownTime=0;
@@ -1796,11 +1874,10 @@ function elevatorSequence(){
   },1200);
   setTimeout(()=>{ sfx.whisper(); },2200);
 }
-function jumpscare(){
+let ghostPassActive=false;
+let ghostPassMesh=null;
+function ghostPass(){
   // 귀신 스쳐가기: 어두운 그림자가 시야를 가로지른다 (새 공포 연출)
-  let ghostPassActive=false;
-  let ghostPassMesh=null;
-  function ghostPass(){
     if(ghostPassActive || gameState!=='playing' || introActive) return;
     ghostPassActive=true;
     try{
@@ -1824,6 +1901,7 @@ function jumpscare(){
       ghostPassMesh.visible=true;
       ghostPassMesh.material.opacity=0.95;
       sfx.whoosh();
+      if(Math.random()<0.45) cameraGlitch(0.8,380);
       if(Math.random()<0.6) setTimeout(()=>sfx.screech(),260);
       camShake=Math.max(camShake,0.55);
       if(nightmareActive) sanity=Math.max(0,sanity-7);
@@ -1837,7 +1915,8 @@ function jumpscare(){
         requestAnimationFrame(stepGhost);
       })();
     }catch(e){ ghostPassActive=false; }
-  }
+}
+function jumpscare(){
   const j=$('jumpscare'); j.style.display='flex';
   j.textContent=['👻','😱','💀'][Math.floor(Math.random()*3)];
   sfx.screech();
@@ -2090,6 +2169,16 @@ $('micVol').addEventListener('input',(e)=>{ $('micVolVal').textContent=e.target.
 $('myMicVol').addEventListener('input',(e)=>{ $('myMicVolVal').textContent=e.target.value+'%'; myMicVol=e.target.value/100; });
 $('voiceFx').addEventListener('change',(e)=>{ $('myVoiceFx').value=e.target.value; });
 $('myVoiceFx').addEventListener('change',(e)=>{ $('voiceFx').value=e.target.value; if(localStream) restartVoiceFx(); });
+function bindSetting(id,key,parse){
+  const el=$(id); if(!el) return;
+  el.addEventListener('input',(e)=>{ settings[key]=parse(parseFloat(e.target.value)); applySettings(); });
+}
+['sensRange','sensRangeG'].forEach(id=>bindSetting(id,'sens',v=>Math.min(2.5,Math.max(0.3,v/100))));
+['fovRange','fovRangeG'].forEach(id=>bindSetting(id,'fov',v=>Math.round(v)));
+['shakeRange','shakeRangeG'].forEach(id=>bindSetting(id,'shake',v=>v/100));
+['masterVolRange','masterVolRangeG'].forEach(id=>bindSetting(id,'master',v=>v/100));
+['sfxVolRange','sfxVolRangeG'].forEach(id=>bindSetting(id,'sfx',v=>v/100));
+document.addEventListener('pointerdown',()=>ensureAudio(),{passive:true});
 function restartVoiceFx(){ /* 다음 offer부터 적용 */ if(mode==='multi'&&roomState){ roomState.players.forEach(p=>{ if(p.id!==myId) offerTo(p.id); }); } }
 
 // ---------- 공포 연출 스케줄 ----------
@@ -2123,6 +2212,8 @@ function nightmareHorrorEvents(dt){
   }
   // 2-1) 귀신 스쳐가기 (악몽에서 자주)
   if(Math.random()<dt*0.02*nearBoost) ghostPass();
+  if(Math.random()<dt*0.4*nearBoost) sfx.waterDrop(Math.random()*1.8-0.9);
+  if(Math.random()<dt*0.05*nearBoost) cameraGlitch(1, 400+Math.random()*400);
   // 3) 전등 전체 정전 깜빡임
   if(Math.random()<dt*0.008*nearBoost){
     const saved=flickerLights.map(f=>f.base);
@@ -2165,11 +2256,12 @@ function horrorDirector(dt){
   const nightmareDistNow = (nightmareActive&&nightmareAI)?nightmareDist():999;
   const heartRate = nightmareActive ? clamp(2.2 - (12-nightmareDistNow)*0.12, 0.45, 2.2) : (2.2/diffMul);
   if(horrorT>heartRate){ horrorT=0; const panic = nightmareActive && nightmareDistNow<8; sfx.heartbeat(panic); if(panic) setTimeout(()=>sfx.heartbeat(true),200); }
-  if(horrorT>heartRate){ horrorT=0; sfx.heartbeat(); if(nightmareActive&&nightmareDistNow<6) setTimeout(()=>sfx.heartbeat(),220); }
   // 가끔 속삭임/삐걱
   if(!nightmareActive){
     if(Math.random()<dt*0.08*diffMul){ (Math.random()<0.5?sfx.whisperL():sfx.whisperR()); toast('👂 ...지금 누가 불렀어?'); }
     if(Math.random()<dt*0.04*diffMul) sfx.creak();
+    if(Math.random()<dt*0.22*diffMul) sfx.waterDrop(Math.random()*1.6-0.8);
+    if(Math.random()<dt*0.02*diffMul) cameraGlitch(0.7+Math.random()*0.5, 350+Math.random()*300);
     // 귀신 스쳐가기 (전 난이도 공통, 자극적 연출)
     if(Math.random()<dt*0.012*diffMul) ghostPass();
   }
@@ -2225,7 +2317,7 @@ function animate(){
       const bobY = Math.sin(bobPhase*2)*0.035*(sprinting?1.4:1);
       const landDip = sprinting&&playerMoving ? Math.sin(bobPhase)*0.02 : 0;
       // 스프린트 FOV 킥
-      const targetFov = sprinting&&playerMoving ? 84 : 75;
+      const targetFov = sprinting&&playerMoving ? baseFov+9 : baseFov;
       camera.fov = lerp(camera.fov, targetFov, 1-Math.exp(-dt*6));
       camera.updateProjectionMatrix();
       // 경계 + 충돌
@@ -2276,9 +2368,10 @@ function animate(){
     }
     // 카메라 흔들림 (악몽 근접/점프스케어)
     if(camShake>0.001){
-      camera.position.x+=(Math.random()-0.5)*camShake*0.25;
-      camera.position.y+=(Math.random()-0.5)*camShake*0.18;
-      camera.rotation.z+=(Math.random()-0.5)*camShake*0.03;
+      camera.position.x+=(Math.random()-0.5)*camShake*0.25*settings.shake;
+      camera.position.y+=(Math.random()-0.5)*camShake*0.18*settings.shake;
+      camera.rotation.z+=(Math.random()-0.5)*camShake*0.03*settings.shake;
+      if(performance.now()<glitchUntil) camera.rotation.z+=(Math.random()-0.5)*0.07*glitchPower*settings.shake;
       camShake*=Math.exp(-dt*2.2);
     }
     // 음성 offer (새 참가자)
@@ -2311,16 +2404,13 @@ function animate(){
   const nd = (nightmareActive&&nightmareAI&&!introActive)?nightmareDist():999;
   const danger = nightmareActive ? clamp(1-(nd-1)/11,0,1) : 0;
   const lowSanity = nightmareActive ? clamp((45-sanity)/45,0,1) : 0;
-  u.uChroma.value = 0.0012 + danger*0.004 + lowSanity*0.003 + camShake*0.002;
-  u.uVignette.value = 0.72 + danger*0.22 + (introActive?0.18:0) + (gameState==='menu'?0.12:0);
-  u.uGrain.value = 0.055 + danger*0.07 + lowSanity*0.05 + (gameState==='menu'?0.02:0);
-  u.uDesat.value = 0.22 + danger*0.3 + (gameState==='menu'?0.1:0);
-  u.uRedPulse.value = danger*0.55;
   u.uChroma.value = 0.0022 + danger*0.007 + lowSanity*0.005 + camShake*0.004;
   u.uVignette.value = 0.78 + danger*0.2 + (introActive?0.15:0) + (gameState==='menu'?0.1:0);
   u.uGrain.value = 0.075 + danger*0.09 + lowSanity*0.06 + (gameState==='menu'?0.02:0);
   u.uDesat.value = 0.3 + danger*0.35 + (gameState==='menu'?0.08:0);
   u.uRedPulse.value = danger*0.75 + lowSanity*0.2;
+  if(performance.now()<glitchUntil){ u.uGlitch.value=glitchPower*(0.4+Math.random()*0.6); }
+  else { u.uGlitch.value*=0.55; if(u.uGlitch.value<0.01){ u.uGlitch.value=0; glitchPower=0; } }
   bloomPass.strength = 0.65 + danger*0.6 + (introActive?0.2:0);
   // ECG 모니터 갱신 (저빈도)
   if(ecgList.length && (t*60|0)%3===0) ecgList.forEach(e=>drawECG(e,t));
