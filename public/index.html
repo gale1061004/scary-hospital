@@ -189,6 +189,7 @@
       <div class="row"><label style="font-size:13px;color:#9ca3af">마이크 볼륨</label><input id="micVol" type="range" min="0" max="200" value="100"/><span id="micVolVal" style="font-size:12px">100%</span></div>
       <div class="row"><label style="font-size:13px;color:#9ca3af">목소리 변조</label>
         <select id="voiceFx"><option value="0">없음 (원본)</option><option value="robot">로봇 🤖</option><option value="deep">악마 👹</option><option value="high">요정 🧚</option><option value="ghost">유령 👻</option></select></div>
+      <div class="row"><button id="sfxTestBtn" type="button">🔊 사운드 테스트</button><button id="sfxTestHorrorBtn" type="button" class="ghost">💀 공포 사운드 테스트</button></div>
       <div class="hint">설정은 자동 저장돼. 참가자별 마이크 볼륨은 게임 중 ⚙️ 설정에서 개인별로 조절 가능해.</div>
     </div>
     <div id="menuFoot">WASD 이동 · Shift 달리기 · E 상호작용 · F1~F9 춤 · Enter 채팅<br>MIDNIGHT HOSPITAL v2.1</div>
@@ -219,6 +220,7 @@
     <label>화면 흔들림 <input id="shakeRangeG" type="range" min="0" max="200" value="100" style="vertical-align:middle"/> <span id="shakeValG">100%</span></label>
     <label>마스터 볼륨 <input id="masterVolRangeG" type="range" min="0" max="100" value="70" style="vertical-align:middle"/> <span id="masterVolValG">70%</span></label>
     <label>효과음 볼륨 <input id="sfxVolRangeG" type="range" min="0" max="150" value="100" style="vertical-align:middle"/> <span id="sfxVolValG">100%</span></label>
+    <div style="margin-top:6px;display:flex;gap:6px"><button id="sfxTestBtnG" class="ghost" style="padding:5px 10px;font-size:12px">🔊 사운드 테스트</button><button id="sfxTestHorrorBtnG" class="ghost" style="padding:5px 10px;font-size:12px">💀 공포 테스트</button></div>
     <label>내 마이크 볼륨 <input id="myMicVol" type="range" min="0" max="200" value="100" style="vertical-align:middle"/> <span id="myMicVolVal">100%</span></label>
     <label>목소리 변조 <select id="myVoiceFx"><option value="0">없음</option><option value="robot">로봇</option><option value="deep">악마</option><option value="high">요정</option><option value="ghost">유령</option></select></label>
     <div id="peerVols"></div>
@@ -302,194 +304,267 @@ function setLoad(p, msg){
   if(msg){ const m=$('loadMsg'); if(m) m.textContent=msg; }
 }
 
-// ---------- 사운드 (WebAudio 절차적 공포 효과) ----------
-let actx=null, masterGain=null, sfxGain=null;
+// ---------- 사운드 (프로페셔널 공포 오디오 엔진) ----------
+// 임펄스 리버브(병원 공간) + 레이어드 합성 + 스테레오 패닝 + 컴프레서/리미터
+let actx=null, masterGain=null, sfxGain=null, reverb=null, reverbGain=null, delaySend=null;
+let noiseBuf=null;
+function makeNoiseBuffer(){
+  const len=actx.sampleRate*2;
+  noiseBuf=actx.createBuffer(1,len,actx.sampleRate);
+  const d=noiseBuf.getChannelData(0);
+  let last=0;
+  for(let i=0;i<len;i++){ const w=Math.random()*2-1; d[i]=w; last=(last+0.02*w)/1.02; }
+  return noiseBuf;
+}
+function makeReverbIR(dur=2.8, decay=2.4){
+  const rate=actx.sampleRate, len=Math.floor(rate*dur);
+  const buf=actx.createBuffer(2,len,rate);
+  for(let ch=0;ch<2;ch++){
+    const d=buf.getChannelData(ch);
+    let lp=0;
+    for(let i=0;i<len;i++){
+      const t=i/len;
+      const white=Math.random()*2-1;
+      lp+=(white-lp)*(0.28*(1-t)+0.03); // 시간에 따라 어두워지는 잔향
+      d[i]=lp*Math.pow(1-t,decay)*0.9;
+    }
+  }
+  return buf;
+}
 function ensureAudio(){
-  if(actx) { if(actx.state==='suspended') { try{ actx.resume().catch(()=>{}); }catch(e){} } return; }
+  if(actx){ if(actx.state==='suspended'){ try{ actx.resume().catch(()=>{}); }catch(e){} } return; }
   try{
     actx = new (window.AudioContext||window.webkitAudioContext)();
-    masterGain = actx.createGain(); masterGain.gain.value=0.7; masterGain.connect(actx.destination);
+    // 리미터(클리핑 방지) -> 마스터
+    const comp=actx.createDynamicsCompressor();
+    comp.threshold.value=-12; comp.knee.value=18; comp.ratio.value=10;
+    comp.attack.value=0.003; comp.release.value=0.24;
+    masterGain = actx.createGain(); masterGain.gain.value=0.7;
+    masterGain.connect(comp); comp.connect(actx.destination);
     sfxGain = actx.createGain(); sfxGain.gain.value=1; sfxGain.connect(masterGain);
+    // 병원 공간 리버브 (병렬 전송)
+    reverb = actx.createConvolver(); reverb.buffer=makeReverbIR(2.8,2.4);
+    reverbGain = actx.createGain(); reverbGain.gain.value=0.55;
+    reverb.connect(reverbGain); reverbGain.connect(sfxGain);
+    // 공포 딜레이 (속삭임/비명 메아리)
+    delaySend = actx.createGain(); delaySend.gain.value=0.32;
+    const dl=actx.createDelay(1.2); dl.delayTime.value=0.23;
+    const fb=actx.createGain(); fb.gain.value=0.38;
+    const dwet=actx.createGain(); dwet.gain.value=0.8;
+    delaySend.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(dwet); dwet.connect(reverb);
+    makeNoiseBuffer();
     droneStart();
     try{ applySettings(); }catch(e){}
   }catch(e){}
 }
-function tone(freq,dur,type='sine',vol=0.2,slideTo=null,when=0){
+function bus(pan=0, wet=0.5, delayWet=0){
+  const g=actx.createGain(); g.gain.value=1;
+  let out=g;
+  if(actx.createStereoPanner){ const pn=actx.createStereoPanner(); pn.pan.value=pan; g.connect(pn); out=pn; }
+  out.connect(sfxGain);
+  if(reverb && wet>0){ const send=actx.createGain(); send.gain.value=wet; out.connect(send); send.connect(reverb); }
+  if(delaySend && delayWet>0){ const send=actx.createGain(); send.gain.value=delayWet; out.connect(send); send.connect(delaySend); }
+  return g;
+}
+function env(g,t,peak,a,dur){
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(Math.max(peak,0.0011),t+a);
+  g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+}
+function tone(freq,dur,type='sine',vol=0.2,slideTo=null,when=0,pan=0,wet=0.5,delayWet=0){
   if(!actx) return;
   const t=actx.currentTime+when;
   const o=actx.createOscillator(), g=actx.createGain();
   o.type=type; o.frequency.setValueAtTime(freq,t);
   if(slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20,slideTo),t+dur);
-  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
-  o.connect(g).connect(sfxGain||masterGain); o.start(t); o.stop(t+dur+0.05);
+  env(g,t,vol,Math.min(0.012,dur*0.2),dur);
+  o.connect(g); g.connect(bus(pan,wet,delayWet));
+  o.start(t); o.stop(t+dur+0.05);
 }
-function noiseBurst(dur=0.4,vol=0.3,when=0){
-  if(!actx) return;
+function noiseHit(dur=0.4,vol=0.3,when=0,pan=0,wet=0.6,delayWet=0,ftype='bandpass',freq=1200,q=0.9,freqEnd=null){
+  if(!actx||!noiseBuf) return;
   const t=actx.currentTime+when;
-  const len=Math.floor(actx.sampleRate*dur);
-  const buf=actx.createBuffer(1,len,actx.sampleRate);
-  const d=buf.getChannelData(0);
-  for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
-  const src=actx.createBufferSource(); src.buffer=buf;
-  const f=actx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=900+Math.random()*800;
-  const g=actx.createGain(); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur);
-  src.connect(f).connect(g).connect(sfxGain||masterGain); src.start(t);
+  const src=actx.createBufferSource(); src.buffer=noiseBuf;
+  src.playbackRate.value=0.7+Math.random()*0.6;
+  const f=actx.createBiquadFilter(); f.type=ftype; f.frequency.setValueAtTime(freq,t); f.Q.value=q;
+  if(freqEnd) f.frequency.exponentialRampToValueAtTime(freqEnd,t+dur);
+  const g=actx.createGain(); env(g,t,vol,0.008,dur);
+  src.connect(f); f.connect(g); g.connect(bus(pan,wet,delayWet));
+  src.start(t,Math.random()*1.2); src.stop(t+dur+0.05);
 }
+function toneSweep(dur,vol,pan,wet,delayWet,segs){
+  if(!actx) return;
+  const t=actx.currentTime;
+  const o=actx.createOscillator(), g=actx.createGain();
+  o.type='sawtooth';
+  o.frequency.setValueAtTime(segs[0][1],t);
+  for(const [dt,f] of segs) o.frequency.exponentialRampToValueAtTime(Math.max(20,f),t+dt);
+  env(g,t,vol,0.015,dur);
+  const f=actx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1800; f.Q.value=0.7;
+  o.connect(f); f.connect(g); g.connect(bus(pan,wet,delayWet));
+  o.start(t); o.stop(t+dur+0.05);
+}
+function noiseBurst(dur=0.4,vol=0.3,when=0){ noiseHit(dur,vol,when,0,0.6,0,'bandpass',900+Math.random()*800,0.9); }
 
-// ---------- Three.js 씬 ----------
+// ---------- Three.js 씬 (드론은 오디오 엔진 아래) ----------
 let droneNodes=null;
 function droneStart(){
   if(!actx || droneNodes) return;
   try{
     const g=actx.createGain(); g.gain.value=0.0;
-    g.gain.linearRampToValueAtTime(0.05, actx.currentTime+2.5);
-    const f=actx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=220;
+    g.gain.linearRampToValueAtTime(0.055, actx.currentTime+2.5);
+    const f=actx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=240;
     const o1=actx.createOscillator(); o1.type='sine'; o1.frequency.value=41.2;
     const o2=actx.createOscillator(); o2.type='sine'; o2.frequency.value=82.4;
     const o3=actx.createOscillator(); o3.type='triangle'; o3.frequency.value=55;
     const lfo=actx.createOscillator(); lfo.frequency.value=0.07;
-    const lfoG=actx.createGain(); lfoG.gain.value=0.018;
+    const lfoG=actx.createGain(); lfoG.gain.value=0.02;
     lfo.connect(lfoG); lfoG.connect(g.gain);
+    const lfo2=actx.createOscillator(); lfo2.frequency.value=0.013;
+    const lfo2G=actx.createGain(); lfo2G.gain.value=70;
+    lfo2.connect(lfo2G); lfo2G.connect(f.frequency);
     o1.connect(f); o2.connect(f); o3.connect(f);
-    f.connect(g); g.connect(masterGain);
-    o1.start(); o2.start(); o3.start(); lfo.start();
-    droneNodes={g,o1,o2,o3,lfo};
+    f.connect(g); g.connect(sfxGain);
+    if(reverb){ const s=actx.createGain(); s.gain.value=0.35; g.connect(s); s.connect(reverb); }
+    o1.start(); o2.start(); o3.start(); lfo.start(); lfo2.start();
+    droneNodes={g,o1,o2,o3,lfo,lfo2};
   }catch(e){}
 }
 function droneStop(){
   if(!droneNodes||!actx) return;
   try{
     droneNodes.g.gain.linearRampToValueAtTime(0.0, actx.currentTime+0.4);
-    const d=droneNodes; setTimeout(()=>{ try{d.o1.stop();d.o2.stop();d.o3.stop();d.lfo.stop();}catch(e){} },500);
+    const d=droneNodes; setTimeout(()=>{ try{d.o1.stop();d.o2.stop();d.o3.stop();d.lfo.stop(); if(d.lfo2)d.lfo2.stop();}catch(e){} },500);
   }catch(e){}
   droneNodes=null;
 }
 const sfx = {
   heartbeat(panic=false){
-    tone(58,0.14,'sine',0.65); tone(50,0.11,'sine',0.45,null,0.17);
-    if(panic){ tone(62,0.1,'sine',0.5,null,0.34); noiseBurst(0.08,0.1); }
+    tone(56,0.16,'sine',0.85,null,0,0,0.15);
+    tone(48,0.13,'sine',0.55,null,0.19,0,0.15);
+    noiseHit(0.1,0.08,0,0,0.2,0,'lowpass',300);
+    if(panic){ tone(60,0.12,'sine',0.65,null,0.38,0,0.15); noiseHit(0.08,0.12,0.38,0,0.2,0,'lowpass',340); }
   },
   whisper(){
-    noiseBurst(0.9,0.16);
-    tone(1250+Math.random()*500,0.55,'sine',0.035,620);
-    tone(880+Math.random()*300,0.4,'sine',0.028,440,0.22);
-    noiseBurst(0.5,0.07,0.35);
+    const pan=Math.random()<0.5?-0.85:0.85;
+    for(let i=0;i<5;i++){
+      const w=0.12+i*0.17+Math.random()*0.08;
+      noiseHit(0.14+Math.random()*0.12,0.22,w,pan,0.7,0.5,'bandpass',1500+Math.random()*1600,2.2);
+      tone(900+Math.random()*900,0.12,'sine',0.035,520,w+0.02,pan,0.7,0.4);
+    }
+  },
+  whisperL(){ this._whisperSide(-0.95); },
+  whisperR(){ this._whisperSide(0.95); },
+  _whisperSide(pan){
+    for(let i=0;i<6;i++){
+      const w=i*0.15+Math.random()*0.06;
+      noiseHit(0.11+Math.random()*0.1,0.3,w,pan,0.75,0.55,'bandpass',1700+Math.random()*1800,2.6);
+      if(i%2===0) tone(1300+Math.random()*700,0.1,'sine',0.045,600,w+0.02,pan,0.75,0.5);
+    }
   },
   creak(){
-    const f=170+Math.random()*160;
-    tone(f,0.65,'sawtooth',0.055,f*0.45);
-    tone(f*1.5,0.4,'triangle',0.03,f*0.8,0.08);
+    const f=150+Math.random()*220;
+    toneSweep(0.7,0.10,Math.random()*1.2-0.6,0.85,0,[[0,f],[0.45,f*0.55],[0.7,f*0.85]]);
+    noiseHit(0.5,0.06,0.05,0,0.8,0,'bandpass',900,1.2);
   },
   scream(){
-    tone(880,0.85,'sawtooth',0.4,240);
-    tone(1320,0.6,'square',0.22,420,0.06);
-    tone(1760,0.4,'sawtooth',0.14,700,0.12);
-    noiseBurst(0.7,0.45);
+    toneSweep(0.95,0.5,0,0.65,0.45,[[0,760],[0.25,1420],[0.6,980],[0.95,300]]);
+    toneSweep(0.8,0.3,-0.3,0.6,0.4,[[0,1180],[0.4,1600],[0.8,520]]);
+    tone(190,0.85,'sawtooth',0.3,95,0.02,0,0.5,0.3);
+    noiseHit(0.8,0.4,0,0,0.7,0.35,'bandpass',2400,0.8,900);
+    tone(44,1.0,'sine',0.55,28,0.05,0,0.1);
   },
-  elevatorDing(){ tone(880,0.55,'sine',0.28); tone(880,0.45,'sine',0.2,null,0.38); tone(1318,0.3,'sine',0.1,null,0.38); },
+  elevatorDing(){
+    tone(987,0.7,'sine',0.32,null,0,0,1.1,0.25);
+    tone(1318,0.5,'sine',0.18,null,0.35,0,1.0,0.25);
+    tone(659,1.1,'sine',0.1,null,0.02,0,0.9,0.2);
+    noiseHit(0.12,0.06,0,0,0.9,0,'highpass',4000);
+  },
   door(){
-    noiseBurst(0.9,0.28);
-    tone(115,0.9,'sawtooth',0.14,52);
-    tone(62,1.1,'sine',0.3,38,0.1);
+    noiseHit(1.0,0.42,0,0,0.85,0.15,'lowpass',900,0.6,180);
+    tone(105,1.0,'sawtooth',0.18,48,0.05,0,0.8,0.1);
+    tone(58,1.15,'sine',0.42,36,0.12,0,0.55);
+    noiseHit(0.25,0.22,0.95,0.2,0.9,0,'bandpass',500,1.4);
+    tone(180,0.18,'triangle',0.2,90,0.95,0.2,0.9);
   },
   jumpscare(){
-    tone(1400,1.0,'sawtooth',0.55,180);
-    tone(196,1.0,'square',0.45,55);
-    tone(2630,0.5,'square',0.2,900,0.04);
-    noiseBurst(1.1,0.65);
-    tone(49,1.2,'sine',0.6,30,0.05);
+    toneSweep(1.05,0.62,0,0.6,0.5,[[0,1500],[0.18,2300],[0.55,1100],[1.05,160]]);
+    tone(196,1.0,'square',0.4,52,0,0,0.55,0.3);
+    tone(2630,0.45,'square',0.22,850,0.04,0,0.5,0.4);
+    noiseHit(1.15,0.6,0,0,0.65,0.4,'bandpass',2600,0.7,500);
+    tone(49,1.25,'sine',0.7,29,0.05,0,0.12);
+    tone(98,0.9,'sawtooth',0.3,44,0.08,0,0.4,0.25);
   },
-  drip(){ tone(1400+Math.random()*500,0.09,'sine',0.12,500); tone(1900,0.05,'sine',0.05,900,0.03); },
+  screech(){
+    toneSweep(0.95,0.5,0,0.5,0.4,[[0,2300],[0.35,4300],[0.7,2600],[0.95,600]]);
+    toneSweep(0.75,0.3,0.25,0.5,0.35,[[0,3300],[0.4,5000],[0.75,1200]]);
+    noiseHit(1.05,0.55,0.02,0,0.6,0.4,'highpass',1800,0.7,600);
+    tone(55,1.35,'sine',0.75,27,0.03,0,0.1);
+  },
+  whoosh(){
+    const dir=Math.random()<0.5?-1:1;
+    if(!actx) return;
+    const t=actx.currentTime;
+    const src=actx.createBufferSource(); src.buffer=noiseBuf;
+    const f=actx.createBiquadFilter(); f.type='bandpass'; f.Q.value=1.6;
+    f.frequency.setValueAtTime(320,t);
+    f.frequency.exponentialRampToValueAtTime(2900,t+0.32);
+    f.frequency.exponentialRampToValueAtTime(260,t+0.85);
+    const g=actx.createGain();
+    g.gain.setValueAtTime(0.001,t);
+    g.gain.exponentialRampToValueAtTime(0.7,t+0.3);
+    g.gain.exponentialRampToValueAtTime(0.001,t+0.9);
+    const pn=actx.createStereoPanner?actx.createStereoPanner():null;
+    const out=bus(0,0.75,0.15);
+    if(pn){ pn.pan.setValueAtTime(dir*-0.95,t); pn.pan.linearRampToValueAtTime(dir*0.95,t+0.8); src.connect(f); f.connect(pn); pn.connect(g); }
+    else { src.connect(f); f.connect(g); }
+    g.connect(out);
+    src.start(t,Math.random()); src.stop(t+0.95);
+    toneSweep(0.55,0.12,dir*0.5,0.7,0.3,[[0,600],[0.3,1400],[0.55,300]]);
+  },
   waterDrop(pan=0){
-    // 천장에서 물방울이 떨어지는 소리 (스테레오 위치 랜덤)
     if(!actx) return;
     const t=actx.currentTime;
     const o=actx.createOscillator(), g=actx.createGain();
     o.type='sine';
-    o.frequency.setValueAtTime(1500+Math.random()*700,t);
-    o.frequency.exponentialRampToValueAtTime(360,t+0.09);
-    g.gain.setValueAtTime(0.24,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.17);
-    const pn=actx.createStereoPanner ? actx.createStereoPanner() : null;
-    if(pn){ pn.pan.value=pan; o.connect(g); g.connect(pn); pn.connect(sfxGain||masterGain); }
-    else { o.connect(g); g.connect(sfxGain||masterGain); }
-    o.start(t); o.stop(t+0.22);
-    if(Math.random()<0.5) tone(2300,0.05,'sine',0.05,1100,0.07);
+    const f0=1450+Math.random()*750;
+    o.frequency.setValueAtTime(f0,t);
+    o.frequency.exponentialRampToValueAtTime(340,t+0.09);
+    env(g,t,0.3,0.004,0.2);
+    o.connect(g); g.connect(bus(pan,1.15,0.12));
+    o.start(t); o.stop(t+0.26);
+    noiseHit(0.05,0.08,0.02,pan,1.0,0,'highpass',3200);
+    if(Math.random()<0.45) setTimeout(()=>this.waterDrop(pan+(Math.random()*0.5-0.25)),260+Math.random()*400);
   },
+  drip(){ this.waterDrop(Math.random()*1.4-0.7); },
   glitchStatic(){
-    // 카메라 지지직 + 전자음 폭발
-    noiseBurst(0.35,0.5);
-    tone(3200,0.25,'square',0.16,300);
-    tone(90,0.3,'sawtooth',0.25,40,0.05);
-    noiseBurst(0.18,0.3,0.12);
+    noiseHit(0.4,0.55,0,0,0.25,0,'highpass',2400,0.6,700);
+    tone(3100,0.28,'square',0.18,280,0,0,0.2,0);
+    tone(88,0.32,'sawtooth',0.3,38,0.05,0,0.3,0);
+    noiseHit(0.2,0.32,0.13,0.4,0.2,0,'bandpass',4200,1.2);
+    tone(5200,0.1,'square',0.08,900,0.2,-0.5,0.15,0);
   },
-  success(){ tone(660,0.16,'sine',0.25); tone(880,0.2,'sine',0.25,null,0.12); tone(1100,0.32,'sine',0.25,null,0.24); },
-  fail(){ tone(300,0.3,'square',0.2,150); },
-  dance(){ [523,659,784,1046].forEach((f,i)=>tone(f,0.18,'triangle',0.2,null,i*0.11)); },
-  fart(){ tone(160,0.35,'sawtooth',0.3,50); noiseBurst(0.3,0.25); },
-  bonk(){ tone(220,0.15,'sine',0.4,80); },
-  laugh(){ [0,0.12,0.24,0.4].forEach(w=>tone(600+Math.random()*300,0.1,'square',0.12,400,w)); },
-  screech(){
-    // 귀가 찢어지는 고음 스크리치 (점프스케어 전용)
-    tone(2400,0.9,'sawtooth',0.5,4200);
-    tone(3400,0.7,'square',0.3,5200,0.05);
-    tone(1900,1.1,'sawtooth',0.35,700,0.1);
-    noiseBurst(1.0,0.6);
-    tone(55,1.3,'sine',0.7,28,0.03);
+  success(){
+    tone(659,0.35,'sine',0.26,null,0,0,1.0,0.3);
+    tone(880,0.4,'sine',0.26,null,0.13,0,1.0,0.3);
+    tone(1174,0.55,'sine',0.24,null,0.26,0,1.1,0.35);
+    tone(329,0.5,'triangle',0.14,null,0.02,0,0.9,0.2);
   },
-  whisperL(){
-    // 왼쪽 귀 바로 옆에서 속삭임 (스테레오)
-    if(!actx) return;
-    const t=actx.currentTime;
-    const len=Math.floor(actx.sampleRate*1.1);
-    const buf=actx.createBuffer(1,len,actx.sampleRate);
-    const d=buf.getChannelData(0);
-    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len)*(0.6+0.4*Math.sin(i*0.02));
-    const src=actx.createBufferSource(); src.buffer=buf;
-    const f=actx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1600;
-    const p=actx.createStereoPanner ? actx.createStereoPanner() : null;
-    const g=actx.createGain(); g.gain.setValueAtTime(0.35,t); g.gain.exponentialRampToValueAtTime(0.001,t+1.1);
-    if(p){ p.pan.value=-0.95; src.connect(f); f.connect(p); p.connect(g); }
-    else { src.connect(f); f.connect(g); }
-    g.connect(sfxGain||masterGain); src.start(t);
-    tone(1500,0.6,'sine',0.05,650,0.15);
+  fail(){
+    tone(196,0.5,'triangle',0.3,98,0,0,0.8,0.3);
+    tone(98,0.7,'sine',0.3,55,0.15,0,0.7,0.25);
   },
-  whisperR(){
-    if(!actx) return;
-    const t=actx.currentTime;
-    const len=Math.floor(actx.sampleRate*1.1);
-    const buf=actx.createBuffer(1,len,actx.sampleRate);
-    const d=buf.getChannelData(0);
-    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len)*(0.6+0.4*Math.sin(i*0.017+2));
-    const src=actx.createBufferSource(); src.buffer=buf;
-    const f=actx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1800;
-    const p=actx.createStereoPanner ? actx.createStereoPanner() : null;
-    const g=actx.createGain(); g.gain.setValueAtTime(0.35,t); g.gain.exponentialRampToValueAtTime(0.001,t+1.1);
-    if(p){ p.pan.value=0.95; src.connect(f); f.connect(p); p.connect(g); }
-    else { src.connect(f); f.connect(g); }
-    g.connect(sfxGain||masterGain); src.start(t);
-    tone(1300,0.6,'sine',0.05,560,0.2);
+  dance(){ [523,659,784,1046].forEach((f,i)=>tone(f,0.2,'triangle',0.22,null,i*0.11,0,0.45,0)); },
+  fart(){
+    tone(150,0.4,'sawtooth',0.34,45,0,0,0.5,0);
+    noiseHit(0.35,0.3,0,0,0.4,0,'lowpass',700,0.8,150);
+    tone(90,0.3,'square',0.18,40,0.06,0,0.4,0);
   },
-  whoosh(){
-    // 귀신이 옆을 스쳐 지나가는 바람 소리
-    if(!actx) return;
-    const t=actx.currentTime;
-    const len=Math.floor(actx.sampleRate*0.9);
-    const buf=actx.createBuffer(1,len,actx.sampleRate);
-    const d=buf.getChannelData(0);
-    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/len);
-    const src=actx.createBufferSource(); src.buffer=buf;
-    const f=actx.createBiquadFilter(); f.type='bandpass'; f.Q.value=1.4;
-    f.frequency.setValueAtTime(400,t);
-    f.frequency.exponentialRampToValueAtTime(2600,t+0.35);
-    f.frequency.exponentialRampToValueAtTime(300,t+0.85);
-    const p=actx.createStereoPanner ? actx.createStereoPanner() : null;
-    const g=actx.createGain(); g.gain.setValueAtTime(0.001,t);
-    g.gain.exponentialRampToValueAtTime(0.55,t+0.3);
-    g.gain.exponentialRampToValueAtTime(0.001,t+0.9);
-    if(p){ p.pan.setValueAtTime(-0.9,t); p.pan.linearRampToValueAtTime(0.9,t+0.8); src.connect(f); f.connect(p); p.connect(g); }
-    else { src.connect(f); f.connect(g); }
-    g.connect(sfxGain||masterGain); src.start(t);
+  bonk(){
+    tone(210,0.16,'sine',0.45,75,0,0,0.7,0);
+    noiseHit(0.12,0.2,0,0,0.7,0,'bandpass',800,1.2);
   },
+  laugh(){ [0,0.12,0.24,0.42].forEach(w=>tone(560+Math.random()*340,0.11,'square',0.14,380,w,(Math.random()*0.6-0.3),0.5,0.15)); },
 };
 const renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(innerWidth, innerHeight);
@@ -2179,6 +2254,26 @@ function bindSetting(id,key,parse){
 ['masterVolRange','masterVolRangeG'].forEach(id=>bindSetting(id,'master',v=>v/100));
 ['sfxVolRange','sfxVolRangeG'].forEach(id=>bindSetting(id,'sfx',v=>v/100));
 document.addEventListener('pointerdown',()=>ensureAudio(),{passive:true});
+function bindSfxTest(id, horror){
+  const el=$(id); if(!el) return;
+  el.addEventListener('click',()=>{
+    ensureAudio();
+    if(actx && actx.state==='suspended'){ try{ actx.resume(); }catch(e){} }
+    if(horror){
+      sfx.whisperL(); sfx.waterDrop(-0.6);
+      setTimeout(()=>sfx.whoosh(),900);
+      setTimeout(()=>{ cameraGlitch(1,500); sfx.screech(); },1800);
+      setTimeout(()=>sfx.jumpscare(),2700);
+    } else {
+      sfx.elevatorDing();
+      setTimeout(()=>sfx.success(),500);
+      setTimeout(()=>sfx.waterDrop(0.5),1100);
+      setTimeout(()=>sfx.door(),1700);
+    }
+  });
+}
+bindSfxTest('sfxTestBtn',false); bindSfxTest('sfxTestBtnG',false);
+bindSfxTest('sfxTestHorrorBtn',true); bindSfxTest('sfxTestHorrorBtnG',true);
 function restartVoiceFx(){ /* 다음 offer부터 적용 */ if(mode==='multi'&&roomState){ roomState.players.forEach(p=>{ if(p.id!==myId) offerTo(p.id); }); } }
 
 // ---------- 공포 연출 스케줄 ----------
