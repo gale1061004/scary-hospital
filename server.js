@@ -95,6 +95,8 @@ function broadcastState(room) {
 wss.on('connection', (ws) => {
   let myId = null, myRoom = null;
   let lastMsg = 0;
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
 
   ws.on('message', (raw) => {
     const now = Date.now();
@@ -268,5 +270,15 @@ setInterval(() => {
     if (room.players.size === 0 && now - room.createdAt > 60000) rooms.delete(code);
   }
 }, 60000);
+
+// Render 무료 플랜 프록시 유휴 연결 절단 방지 (핑-퐁 킵얼라이브)
+const keepAlive = setInterval(() => {
+  wss.clients.forEach((ws) => {
+    if (ws.isAlive === false) return ws.terminate();
+    ws.isAlive = false;
+    ws.ping();
+  });
+}, 30000);
+wss.on('close', () => clearInterval(keepAlive));
 
 server.listen(PORT, () => console.log(`scary-hospital listening on ${PORT}`));
