@@ -197,6 +197,11 @@
 <script type="module">
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const $ = id => document.getElementById(id);
 const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
@@ -262,6 +267,57 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 $('app').appendChild(renderer.domElement);
 
+// ---------- FPS급 포스트프로세싱 ----------
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.85, 0.82);
+composer.addPass(bloomPass);
+const horrorShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uTime: { value: 0 },
+    uVignette: { value: 0.55 },
+    uChroma: { value: 0.0012 },
+    uGrain: { value: 0.035 },
+    uDesat: { value: 0.12 },
+    uRedPulse: { value: 0 },
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uTime, uVignette, uChroma, uGrain, uDesat, uRedPulse;
+    varying vec2 vUv;
+    float rand(vec2 co){ return fract(sin(dot(co, vec2(12.9898,78.233))) * 43758.5453); }
+    void main(){
+      vec2 uv = vUv;
+      vec2 d = uv - 0.5;
+      float r2 = dot(d,d);
+      // barrel distortion (렌즈 왜곡)
+      uv += d * r2 * 0.12;
+      // chromatic aberration
+      vec2 off = d * uChroma * (1.0 + r2*4.0);
+      vec3 col;
+      col.r = texture2D(tDiffuse, uv + off).r;
+      col.g = texture2D(tDiffuse, uv).g;
+      col.b = texture2D(tDiffuse, uv - off).b;
+      // desaturation (공포스러운 탈색)
+      float lum = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(col, vec3(lum), uDesat);
+      // vignette
+      float vig = smoothstep(0.95, 0.35, r2 * 1.6);
+      col *= mix(1.0, vig, uVignette);
+      // red pulse (위험 신호)
+      col = mix(col, col * vec3(1.25, 0.72, 0.72), uRedPulse);
+      // film grain
+      float gr = rand(uv * vec2(1920.0, 1080.0) + fract(uTime) * 100.0) - 0.5;
+      col += gr * uGrain;
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+};
+const horrorPass = new ShaderPass(horrorShader);
+composer.addPass(horrorPass);
+composer.addPass(new OutputPass());
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x030405);
 scene.fog = new THREE.FogExp2(0x050607, 0.055);
@@ -280,6 +336,33 @@ const ambient = new THREE.AmbientLight(0x334155, 0.35); scene.add(ambient);
 const hemi = new THREE.HemisphereLight(0x64748b, 0x111827, 0.3); scene.add(hemi);
 const playerLight = new THREE.PointLight(0xffd9a0, 12, 14, 1.8); scene.add(playerLight);
 const flashlight = new THREE.SpotLight(0xfff2cc, 60, 30, 0.5, 0.45, 1.2); scene.add(flashlight); scene.add(flashlight.target);
+
+// FPS 뷰모델: 손 + 손전등 (카메라에 부착)
+const viewmodel = new THREE.Group();
+{
+  const sleeveM = new THREE.MeshStandardMaterial({color:0x1e3a2f, roughness:0.9});
+  const skinM = new THREE.MeshStandardMaterial({color:0xe8b48c, roughness:0.75});
+  const metalM = new THREE.MeshStandardMaterial({color:0x2b2f36, metalness:0.85, roughness:0.35});
+  // 팔 (소매)
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.075,0.42,10), sleeveM);
+  arm.position.set(0.02,-0.05,0.18); arm.rotation.x=1.15; viewmodel.add(arm);
+  // 손
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055,10,8), skinM);
+  hand.scale.set(1,0.75,1.25); hand.position.set(0.03,-0.11,0.02); viewmodel.add(hand);
+  // 손전등 본체
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.028,0.032,0.22,12), metalM);
+  body.rotation.x=Math.PI/2; body.position.set(0.03,-0.12,-0.08); viewmodel.add(body);
+  const headRing = new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.038,0.05,12), metalM);
+  headRing.rotation.x=Math.PI/2; headRing.position.set(0.03,-0.12,-0.2); viewmodel.add(headRing);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.038,16), new THREE.MeshBasicMaterial({color:0xfff3c4}));
+  lens.position.set(0.03,-0.12,-0.228); lens.rotation.y=Math.PI; viewmodel.add(lens);
+  const grip = new THREE.Mesh(new THREE.TorusGeometry(0.034,0.008,6,14), new THREE.MeshStandardMaterial({color:0x111111,roughness:0.9}));
+  grip.position.set(0.03,-0.12,-0.05); viewmodel.add(grip);
+  viewmodel.position.set(0.28,-0.24,-0.45);
+  viewmodel.traverse(o=>{ o.frustumCulled=false; });
+  camera.add(viewmodel);
+}
+let bobPhase=0, bobAmount=0, swayX=0, swayY=0, lastYaw=0, lastPitch=0;
 
 const flickerLights = [];
 function addLight(x,y,z,color=0x93c5fd,intensity=8,dist=16){
@@ -441,6 +524,185 @@ function buildHospital(){
   addLight(0,4.0,-12,0xffffff,10);
 }
 buildHospital();
+
+// ---------- FPS급 고퀄리티 소품 ----------
+function detailedBed(x,z,ry){
+  const g=new THREE.Group();
+  const frameM=new THREE.MeshStandardMaterial({color:0xb8bec4,metalness:0.85,roughness:0.3});
+  const darkM=new THREE.MeshStandardMaterial({color:0x374151,metalness:0.6,roughness:0.5});
+  const sheetM=new THREE.MeshStandardMaterial({color:0xe8e4dc,roughness:0.95});
+  const bloodM=new THREE.MeshStandardMaterial({color:0x7f1d1d,roughness:0.55});
+  // 프레임
+  const base=new THREE.Mesh(new THREE.BoxGeometry(1.1,0.12,2.4),frameM); base.position.y=0.35; base.castShadow=true; g.add(base);
+  // 매트리스
+  const mat=new THREE.Mesh(new THREE.BoxGeometry(1.0,0.18,2.3),sheetM); mat.position.y=0.5; mat.castShadow=true; g.add(mat);
+  // 베개
+  const pillow=new THREE.Mesh(new THREE.BoxGeometry(0.65,0.14,0.4),sheetM); pillow.position.set(0,0.64,-0.85); g.add(pillow);
+  // 헤드보드 (금속 바)
+  const head=new THREE.Mesh(new THREE.BoxGeometry(1.1,0.9,0.08),frameM); head.position.set(0,0.85,-1.2); g.add(head);
+  for(let i=-2;i<=2;i++){ const bar=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.025,0.8,6),darkM); bar.position.set(i*0.22,0.85,-1.2); g.add(bar); }
+  // 풋보드
+  const foot=new THREE.Mesh(new THREE.BoxGeometry(1.1,0.55,0.08),frameM); foot.position.set(0,0.65,1.2); g.add(foot);
+  // 다리 + 바퀴
+  [[-0.45,-1],[0.45,-1],[-0.45,1],[0.45,1]].forEach(([dx,dz])=>{
+    const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.35,8),darkM); leg.position.set(dx,0.17,dz); g.add(leg);
+    const wheel=new THREE.Mesh(new THREE.TorusGeometry(0.09,0.03,8,14),darkM); wheel.position.set(dx,0.09,dz); wheel.rotation.y=Math.PI/2; g.add(wheel);
+  });
+  // 사이드 레일
+  [-0.56,0.56].forEach(dx=>{
+    const rail=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.08,1.4),frameM); rail.position.set(dx,0.82,0); g.add(rail);
+    [-0.6,0,0.6].forEach(dz=>{ const post=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.3,6),frameM); post.position.set(dx,0.68,dz); g.add(post); });
+  });
+  // 핏자국 시트 (무작위)
+  if(Math.random()<0.55){
+    const stain=new THREE.Mesh(new THREE.CircleGeometry(0.32,16),bloodM);
+    stain.rotation.x=-Math.PI/2; stain.position.set((Math.random()-0.5)*0.4,0.6,(Math.random()-0.5)*1.2); g.add(stain);
+  }
+  g.position.set(x,0,z); g.rotation.y=ry;
+  scene.add(g);
+  colliders.push({x,z,r:1.35});
+  return g;
+}
+function ecgMonitor(x,y,z,ry){
+  const g=new THREE.Group();
+  const bodyM=new THREE.MeshStandardMaterial({color:0xd1d5db,metalness:0.4,roughness:0.4});
+  const darkM=new THREE.MeshStandardMaterial({color:0x111827,roughness:0.6});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(0.85,0.65,0.18),bodyM); body.castShadow=true; g.add(body);
+  // 화면 (ECG 파형 캔버스)
+  const c=document.createElement('canvas'); c.width=256; c.height=160;
+  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace;
+  const screen=new THREE.Mesh(new THREE.PlaneGeometry(0.7,0.48),new THREE.MeshBasicMaterial({map:tex}));
+  screen.position.set(0,0.03,0.1); g.add(screen);
+  const bezel=new THREE.Mesh(new THREE.BoxGeometry(0.78,0.56,0.02),darkM); bezel.position.set(0,0.03,0.085); g.add(bezel);
+  // LED
+  const ledM=new THREE.MeshBasicMaterial({color:0x22ff88});
+  const led=new THREE.Mesh(new THREE.SphereGeometry(0.025,8,8),ledM); led.position.set(0.32,-0.24,0.1); g.add(led);
+  // 스탠드
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,1.1,8),bodyM); pole.position.y=-0.85; g.add(pole);
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.32,0.05,12),darkM); base.position.y=-1.38; g.add(base);
+  g.position.set(x,y,z); g.rotation.y=ry;
+  scene.add(g);
+  const light=new THREE.PointLight(0x66ff99,1.2,3.5,1.8); light.position.set(x,y,z+0.4); scene.add(light);
+  ecgList.push({canvas:c,tex,light,phase:Math.random()*10,led});
+  return g;
+}
+const ecgList=[];
+function drawECG(e,t){
+  const ctx=e.canvas.getContext('2d');
+  ctx.fillStyle='#021207'; ctx.fillRect(0,0,256,160);
+  ctx.strokeStyle='rgba(34,255,136,.18)'; ctx.lineWidth=1;
+  for(let x=0;x<256;x+=16){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,160); ctx.stroke(); }
+  for(let y=0;y<160;y+=16){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(256,y); ctx.stroke(); }
+  ctx.strokeStyle='#22ff88'; ctx.lineWidth=2.5; ctx.shadowColor='#22ff88'; ctx.shadowBlur=6;
+  ctx.beginPath();
+  for(let x=0;x<256;x++){
+    const ph=((x*0.03)+t*1.4+e.phase)%1;
+    let y=90;
+    if(ph<0.1) y=90-ph*180;
+    else if(ph<0.16) y=72+(ph-0.1)*300;
+    else if(ph<0.22) y=90-(ph-0.16)*600;
+    else if(ph<0.3) y=54+(ph-0.22)*450;
+    else y=90+Math.sin(x*0.05+t*2)*2;
+    if(x===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  }
+  ctx.stroke(); ctx.shadowBlur=0;
+  ctx.fillStyle='#22ff88'; ctx.font='bold 20px monospace';
+  ctx.fillText('HR '+(62+Math.round(Math.sin(t*0.7+e.phase)*8)),165,28);
+  ctx.fillStyle='#ff5555'; ctx.fillText('SpO2 9'+(7+Math.round(Math.sin(t+e.phase)*2)),165,52);
+  e.tex.needsUpdate=true;
+}
+function detailedWheelchair(x,z,ry,tipped){
+  const g=new THREE.Group();
+  const frameM=new THREE.MeshStandardMaterial({color:0x6b7280,metalness:0.8,roughness:0.35});
+  const seatM=new THREE.MeshStandardMaterial({color:0x1f2937,roughness:0.9});
+  const seat=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.06,0.58),seatM); seat.position.y=0.5; seat.castShadow=true; g.add(seat);
+  const back=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.55,0.06),seatM); back.position.set(0,0.85,-0.3); back.rotation.x=-0.1; g.add(back);
+  [-0.34,0.34].forEach(dx=>{
+    const wheel=new THREE.Mesh(new THREE.TorusGeometry(0.31,0.035,10,24),frameM);
+    wheel.position.set(dx,0.31,-0.05); wheel.rotation.y=Math.PI/2; wheel.castShadow=true; g.add(wheel);
+    const hub=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.06,10),frameM);
+    hub.rotation.z=Math.PI/2; hub.position.set(dx,0.31,-0.05); g.add(hub);
+    // 스포크
+    for(let i=0;i<6;i++){
+      const sp=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.58,4),frameM);
+      sp.position.set(dx,0.31,-0.05); sp.rotation.x=i*Math.PI/3; sp.rotation.y=Math.PI/2; g.add(sp);
+    }
+    // 팔걸이
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.05,0.45),seatM); arm.position.set(dx*1.05,0.72,0.02); g.add(arm);
+    // 앞 작은 바퀴
+    const fw=new THREE.Mesh(new THREE.TorusGeometry(0.09,0.025,8,14),frameM);
+    fw.position.set(dx*0.8,0.09,0.38); fw.rotation.y=Math.PI/2; g.add(fw);
+    const fork=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.4,6),frameM);
+    fork.position.set(dx*0.8,0.3,0.36); fork.rotation.x=0.3; g.add(fork);
+  });
+  const pushHandle=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.5,6),frameM);
+  pushHandle.rotation.z=Math.PI/2; pushHandle.position.set(0,1.15,-0.36); g.add(pushHandle);
+  g.position.set(x,tipped?0.35:0,z); g.rotation.y=ry;
+  if(tipped){ g.rotation.z=1.85; g.rotation.x=0.35; }
+  scene.add(g);
+  colliders.push({x,z,r:0.75});
+  return g;
+}
+function wallPipes(x,z,ry){
+  const g=new THREE.Group();
+  const pipeM=new THREE.MeshStandardMaterial({color:0x8a8d90,metalness:0.85,roughness:0.35});
+  const rustM=new THREE.MeshStandardMaterial({color:0x7c4a2d,metalness:0.4,roughness:0.8});
+  [0,0.22,0.44].forEach((dy,i)=>{
+    const p=new THREE.Mesh(new THREE.CylinderGeometry(0.07-i*0.012,0.07-i*0.012,9,10), i===2?rustM:pipeM);
+    p.rotation.z=Math.PI/2; p.position.set(0,3.4-dy,0); p.castShadow=true; g.add(p);
+  });
+  // 밸브
+  const valve=new THREE.Mesh(new THREE.TorusGeometry(0.16,0.03,8,16),new THREE.MeshStandardMaterial({color:0xb91c1c,metalness:0.6,roughness:0.4}));
+  valve.position.set(1.2,3.05,0.12); g.add(valve);
+  const stem=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.25,8),pipeM);
+  stem.rotation.x=Math.PI/2; stem.position.set(1.2,3.05,0.05); g.add(stem);
+  g.position.set(x,0,z); g.rotation.y=ry;
+  scene.add(g);
+  return g;
+}
+function elevatorDetail(){
+  const g=new THREE.Group();
+  const steel=new THREE.MeshStandardMaterial({color:0xa8adb3,metalness:0.9,roughness:0.28});
+  const darkSteel=new THREE.MeshStandardMaterial({color:0x4b5563,metalness:0.8,roughness:0.4});
+  // 문틀
+  const frame=new THREE.Mesh(new THREE.BoxGeometry(3.4,4.6,0.3),darkSteel); frame.position.set(0,2.3,-13.55); g.add(frame);
+  // 문 패널 세로 홈
+  [-1.55,1.55].forEach(dx=>{
+    const door=new THREE.Mesh(new THREE.BoxGeometry(1.5,4.4,0.12),steel); door.position.set(dx,2.2,-13.35); door.castShadow=true; g.add(door);
+    for(let i=0;i<5;i++){
+      const groove=new THREE.Mesh(new THREE.BoxGeometry(0.04,4.2,0.02),darkSteel);
+      groove.position.set(dx-0.5+i*0.25,2.2,-13.28); g.add(groove);
+    }
+  });
+  // 층수 표시기
+  const c=document.createElement('canvas'); c.width=256; c.height=96;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle='#0a0a0a'; ctx.fillRect(0,0,256,96);
+  ctx.fillStyle='#ffb020'; ctx.font='bold 64px monospace'; ctx.textAlign='center';
+  ctx.fillText('B1',128,68);
+  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace;
+  const disp=new THREE.Mesh(new THREE.PlaneGeometry(1.1,0.42),new THREE.MeshBasicMaterial({map:tex}));
+  disp.position.set(0,4.35,-13.32); g.add(disp);
+  const dispBox=new THREE.Mesh(new THREE.BoxGeometry(1.25,0.55,0.08),darkSteel); dispBox.position.set(0,4.35,-13.38); g.add(dispBox);
+  // 호출 버튼 패널
+  const panel=new THREE.Mesh(new THREE.BoxGeometry(0.32,0.85,0.06),steel); panel.position.set(2.1,1.5,-13.3); g.add(panel);
+  [1.72,1.5,1.28].forEach((by,i)=>{
+    const btn=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.055,0.04,14),new THREE.MeshStandardMaterial({color:i===0?0x22c55e:0x9ca3af,metalness:0.7,roughness:0.3,emissive:i===0?0x14532d:0x000000}));
+    btn.rotation.x=Math.PI/2; btn.position.set(2.1,by,-13.25); g.add(btn);
+  });
+  // 상단 조명 바
+  const lightBar=new THREE.Mesh(new THREE.BoxGeometry(2.6,0.12,0.06),new THREE.MeshBasicMaterial({color:0xfff6d8}));
+  lightBar.position.set(0,4.0,-13.28); g.add(lightBar);
+  scene.add(g);
+  return g;
+}
+// 소품 배치 (기존 침대/휠체어와 함께 공존)
+detailedBed(-10,6,0); detailedBed(-10,0,Math.PI/2); detailedBed(10,6,0.1); detailedBed(10,0,-Math.PI/2);
+detailedBed(-10,-6,0.3); detailedBed(10,-6,-0.2); detailedBed(0,-6,Math.PI); // 수술실 침대
+ecgMonitor(-8.6,2.1,5.2,-0.4); ecgMonitor(8.6,2.1,-5.2,2.6); ecgMonitor(-1.8,2.1,-6.8,0.2);
+detailedWheelchair(3.5,3.5,0.7,false); detailedWheelchair(-4.5,9.5,-1.2,true); detailedWheelchair(7,-3,2.1,false);
+wallPipes(0,-13.55,0); wallPipes(-15.55,0,Math.PI/2); wallPipes(15.55,4,-Math.PI/2);
+elevatorDetail();
 
 // ---------- 플레이어 아바타 ----------
 const avatars=new Map(); // id -> {group, parts, target:{x,z,ry}, dance, speakT}
@@ -990,6 +1252,7 @@ function startIntro(){
   if(introActive) return;
   introActive=true; introSkipped=false;
   introT=0; introShotIdx=0; introShotT=0; introCurSub='';
+  viewmodel.visible=false;
   if(!introDust) introDust=makeDust();
   introDust.visible=true;
   $('letterTop').classList.add('on'); $('letterBottom').classList.add('on');
@@ -1011,6 +1274,7 @@ function endIntroUI(){
 }
 function finishIntro(){
   introActive=false;
+  viewmodel.visible=true;
   endIntroUI();
   camera.position.set(0,1.7,9);
   camera.fov=75; camera.updateProjectionMatrix();
@@ -1286,6 +1550,7 @@ addEventListener('keyup',(e)=>{ keys[e.key.toLowerCase()]=false; });
 addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
+  composer.setSize(innerWidth,innerHeight);
 });
 
 // 메뉴 버튼
@@ -1427,22 +1692,40 @@ function animate(){
       updateIntro(dt);
     } else {
       // 이동 (PointerLock 기준)
-      const speedBase=(keys['shift']?7.5:4.2);
+      const sprinting = !!(keys['shift'] && keys['w']);
+      const speedBase = sprinting ? 7.2 : 4.3;
       const fwd=new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y=0; fwd.normalize();
       const right=new THREE.Vector3().crossVectors(fwd,new THREE.Vector3(0,1,0)).negate();
-      const move=new THREE.Vector3();
-      if(keys['w']) move.add(fwd);
-      if(keys['s']) move.sub(fwd);
-      if(keys['a']) move.add(right);
-      if(keys['d']) move.sub(right);
-      if(move.lengthSq()>0) move.normalize().multiplyScalar(speedBase*dt);
-      playerMoving = move.lengthSq()>0;
-      playerSpeedNow = move.lengthSq()>0 ? speedBase : 0;
-      camera.position.add(move);
+      const wish=new THREE.Vector3();
+      if(keys['w']) wish.add(fwd);
+      if(keys['s']) wish.sub(fwd);
+      if(keys['a']) wish.add(right);
+      if(keys['d']) wish.sub(right);
+      const hasInput = wish.lengthSq()>0;
+      if(hasInput) wish.normalize();
+      // 가속도/마찰 모델 (FPS 무빙)
+      const accel = hasInput ? 42 : 0;
+      const targetVel = wish.multiplyScalar(speedBase);
+      velocity.x += (targetVel.x-velocity.x)*Math.min(1,dt*(hasInput?7:9));
+      velocity.z += (targetVel.z-velocity.z)*Math.min(1,dt*(hasInput?7:9));
+      const spdH = Math.hypot(velocity.x,velocity.z);
+      playerMoving = spdH>0.4;
+      playerSpeedNow = spdH;
+      camera.position.x += velocity.x*dt;
+      camera.position.z += velocity.z*dt;
+      // 헤드밥 + 스프린트 랜딩 딥
+      const bobFreq = sprinting ? 11 : 8;
+      if(playerMoving) bobPhase += dt*bobFreq;
+      const bobY = Math.sin(bobPhase*2)*0.035*(sprinting?1.4:1);
+      const landDip = sprinting&&playerMoving ? Math.sin(bobPhase)*0.02 : 0;
+      // 스프린트 FOV 킥
+      const targetFov = sprinting&&playerMoving ? 84 : 75;
+      camera.fov = lerp(camera.fov, targetFov, 1-Math.exp(-dt*6));
+      camera.updateProjectionMatrix();
       // 경계 + 충돌
       camera.position.x=clamp(camera.position.x,-15,15);
       camera.position.z=clamp(camera.position.z,-13.2,13.2);
-      camera.position.y=1.7+Math.sin(t*(move.lengthSq()>0?8:2))*(move.lengthSq()>0?0.04:0.01);
+      camera.position.y=1.7+bobY+landDip+Math.sin(t*1.8)*0.006;
       for(const c of colliders){
         const dx=camera.position.x-c.x, dz=camera.position.z-c.z;
         const d2=dx*dx+dz*dz;
@@ -1451,6 +1734,17 @@ function animate(){
           camera.position.x=c.x+dx/d*c.r; camera.position.z=c.z+dz/d*c.r;
         }
       }
+      // 뷰모델 스웨이 (마우스 움직임에 따라 늦게 따라옴)
+      const yawNow=camera.rotation.y, pitchNow=camera.rotation.x;
+      let dYaw=yawNow-lastYaw; if(dYaw>Math.PI)dYaw-=Math.PI*2; if(dYaw<-Math.PI)dYaw+=Math.PI*2;
+      let dPitch=pitchNow-lastPitch;
+      swayX = clamp(swayX - dYaw*0.5, -0.06, 0.06);
+      swayY = clamp(swayY + dPitch*0.4, -0.05, 0.05);
+      lastYaw=yawNow; lastPitch=pitchNow;
+      swayX*=Math.exp(-dt*7); swayY*=Math.exp(-dt*7);
+      const bobX2 = playerMoving ? Math.sin(bobPhase)*0.008 : 0;
+      viewmodel.position.set(0.28+swayX+bobX2, -0.24+swayY+(playerMoving?Math.abs(Math.sin(bobPhase*2))*0.012:0), -0.45);
+      viewmodel.rotation.set(swayY*1.5, swayX*2, swayX*0.8);
     }
     // 조명/손전등 따라다니기
     playerLight.position.copy(camera.position).add(new THREE.Vector3(0,0.4,0));
@@ -1501,7 +1795,21 @@ function animate(){
     animateAvatar(a,dt,t);
   });
 
-  renderer.render(scene,camera);
+  // 포스트프로세싱 동적 강도 (악몽 근접/정신력/인트로)
+  const u=horrorPass.uniforms;
+  u.uTime.value=t;
+  const nd = (nightmareActive&&nightmareAI&&!introActive)?nightmareDist():999;
+  const danger = nightmareActive ? clamp(1-(nd-1)/11,0,1) : 0;
+  const lowSanity = nightmareActive ? clamp((45-sanity)/45,0,1) : 0;
+  u.uChroma.value = 0.0012 + danger*0.004 + lowSanity*0.003 + camShake*0.002;
+  u.uRedPulse.value = danger*0.55;
+  u.uVignette.value = 0.55 + danger*0.25 + (introActive?0.2:0);
+  u.uGrain.value = 0.035 + danger*0.05 + lowSanity*0.04;
+  u.uDesat.value = 0.12 + danger*0.25;
+  bloomPass.strength = 0.55 + danger*0.5 + (introActive?0.25:0);
+  // ECG 모니터 갱신 (저빈도)
+  if(ecgList.length && (t*60|0)%3===0) ecgList.forEach(e=>drawECG(e,t));
+  composer.render();
 }
 
 // ---------- 시작 ----------
